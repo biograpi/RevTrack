@@ -83,7 +83,7 @@ body{font-family:'Noto Sans Georgian','Inter',sans-serif;background:var(--bg);co
 .projects-grid{padding:32px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;max-width:900px;margin:0 auto}
 .projects-grid-4col{grid-template-columns:repeat(4,1fr)}
 .activity-chart-wrap{max-width:900px;margin:0 auto 32px;padding:20px 32px;background:transparent}
-#reviewerManagerChartWrap,#forceGraphWrap,#networkWrap,#chordsWrap{max-width:none}   /* the four charts (the diagram, the connections, the network, the chords) take the whole width of the page; the grid of cards keeps its 900 px */
+#forceGraphWrap,#networkWrap,#chordsWrap{max-width:none}   /* the connections, the network and the chords take the whole width of the page; the diagram and the grid of cards keep their 900 px */
 .activity-chart-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .activity-chart-head h3{font-size:14px;font-weight:600;color:#fff}
 .activity-view-toggle{display:flex;background:rgba(0,0,0,.2);border-radius:8px;padding:3px;gap:2px}
@@ -420,6 +420,9 @@ select.fsel{border:1px solid var(--rule);border-radius:var(--r);padding:7px 9px;
 .fg-dim{opacity:.12}
 .net-link,.net-node,.chord-link,.chord-node{transition:opacity .15s ease}
 #chordsSvg{display:block}
+.chords-head{display:flex;justify-content:center;margin:0 0 8px}
+.chords-csv-btn{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:5px 12px;font-family:inherit;font-size:12px;cursor:pointer}
+.chords-csv-btn:hover{background:rgba(255,255,255,.2)}
 .net-head{display:flex;justify-content:center;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;color:rgba(255,255,255,.7)}
 .net-head select{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:4px 8px;font-family:inherit;font-size:12px;cursor:pointer}
 .net-head select option{color:#1b161d}
@@ -855,6 +858,7 @@ body.has-footer .site-footer{display:flex}
 <svg id="networkSvg"></svg>
 </div>
 <div class="activity-chart-wrap" id="chordsWrap" style="display:none;position:relative;overflow-x:auto">
+<div class="chords-head"><button type="button" class="chords-csv-btn" onclick="downloadChordsCsv()">⬇ CSV (ანონიმური)</button></div>
 <svg id="chordsSvg"></svg>
 </div>
   <div class="activity-chart-wrap" id="activityChartWrap" style="display:none">
@@ -1612,6 +1616,8 @@ body.has-footer .site-footer{display:flex}
 
   var INNER = {"სახელი არ არის": "no name", "სახელი 200 ასოზე გრძელია": "the name is longer than 200 characters", "წილი 0-ზე მეტი და 100-მდე უნდა იყოს": "the share must be above 0 and at most 100", "გეგმის დაწყება და დასრულება უნდა იყოს მითითებული": "the planned start and end must be given", "გეგმის დასრულება დაწყებამდეა": "the planned end is before the start", "ფაქტიური დასრულება დაწყების გარეშე": "an actual end without a start", "ფაქტიური დასრულება დაწყებამდეა": "the actual end is before the start", "ფაქტიური დაწყების თარიღი არასწორია": "the actual start date is not valid", "ფაქტიური დასრულების თარიღი არასწორია": "the actual end date is not valid", "შესრულება 0-დან 100-მდე უნდა იყოს": "progress must be between 0 and 100", "ფაქტიური დაწყება დღევანდელზე გვიანია, ის დაუწყებლად ითვლება": "the actual start is later than today, so it counts as not started", "ფაქტიური დასრულება მომავალშია, ეტაპი მიმდინარედ ითვლება": "the actual end is in the future, so the stage counts as in progress", "გეგმის დასრულება წინა ეტაპის დასრულებაზე ადრეა ან ტოლია, ამიტომ გრაფიკზე ერთი დღით გვიან ჩაითვლება": "the planned end is before or the same as the previous stage's end, so on the chart it counts one day later"};
   var D = {
+"⬇ CSV (ანონიმური)": "⬇ CSV (anonymous)",
+"CSV გადმოიწერა (ანონიმური)": "CSV downloaded (anonymous)",
 "↕ ვერტიკალური": "↕ Vertical",
 "↔ ჰორიზონტალური": "↔ Horizontal",
 "წავშალო ეს კომენტარი? მისი ფოტოებიც წაიშლება.": "Delete this comment? Its photos will be deleted too.",
@@ -4077,6 +4083,32 @@ function renderChords(projects, opts) {
   svgEl.__chords = { leaves, ties, root, R, W, highlight, clear };
   return svgEl.__chords;
 }
+// ── THE CHORDS AS A FILE (CSV, ANONYMOUS) ──
+// The data that the chords are built of, and nothing else: the balls (with their group and colour) and the ties between them, as the chords show them now (the boxes that are ticked decide). One row is one tie:
+// the person or the company (source) and the project (target), the role of the tie and its colour. A project that has no tie is a row of its own (the target is empty). The NAMES ARE NOT THE REAL ONES: every ball is
+// "პროექტი 1", "ადამიანი 1", "კომპანია 1"..., numbered by how many ties it has (the most tied is the first), so nothing of the real names, nor their alphabet, is in the file; the groups, the colours and the ties are real.
+const NET_GROUP_LABEL = { project: 'პროექტები', r: 'რევიზორები', m: 'დიზაინ მენეჯერები', in: 'ინტერიერის დიზაინერები', pm: 'პროექტ მენეჯერები', sm: 'საიტ მენეჯერები', qc: 'ხარისხის ინსპექტორები', ca: 'კონტრაქტორები (ექაუნთები)', arch: 'არქიტექტორი', struct: 'კონსტრუქტორი', mp: 'MP', elec: 'Electrical', none: 'სხვა' };
+function chordsCsvText(leaves, ties) {
+  const deg = new Map(); ties.forEach(t => { deg.set(t.source, (deg.get(t.source) || 0) + 1); deg.set(t.target, (deg.get(t.target) || 0) + 1); });
+  const word = { project: 'პროექტი', user: 'ადამიანი', company: 'კომპანია' }, type = { project: 'project', user: 'person', company: 'company' }, count = {}, anon = new Map();
+  [...leaves].sort((a, b) => (deg.get(b.id) || 0) - (deg.get(a.id) || 0) || NET_ORDER_KINDS.indexOf(a.group) - NET_ORDER_KINDS.indexOf(b.group) || leaves.indexOf(a) - leaves.indexOf(b))
+    .forEach(d => { count[d.kind] = (count[d.kind] || 0) + 1; anon.set(d.id, { name: `${word[d.kind]} ${count[d.kind]}`, n: count[d.kind] }); });
+  const labelOf = { ...FG_LABEL, ca: 'კონტრაქტორი (ექაუნთი)' }, byId = new Map(leaves.map(d => [d.id, d]));
+  const node = id => { const d = byId.get(id); return [anon.get(id).name, type[d.kind], NET_GROUP_LABEL[d.group] || d.group, Math.max(0, NET_ORDER_KINDS.indexOf(d.group)), d.color]; };
+  const header = ['source', 'source_type', 'source_group', 'source_group_order', 'source_color', 'target', 'target_type', 'target_group', 'target_group_order', 'target_color', 'relation', 'relation_color'];
+  const orderOf = id => Math.max(0, NET_ORDER_KINDS.indexOf(byId.get(id).group));
+  const rows = ties.map(t => ({ c: [...node(t.source), ...node(t.target), NET_ORDER_KINDS.filter(k => t.kinds.includes(k)).map(k => labelOf[k] || k).join(' + '), t.color], k: [orderOf(t.source), anon.get(t.source).n, anon.get(t.target).n] }));
+  leaves.filter(d => !deg.get(d.id)).forEach(d => rows.push({ c: [...node(d.id), '', '', '', '', '', '', ''], k: [99, anon.get(d.id).n, 0] }));   // a ball with no tie: a row of its own, at the end
+  rows.sort((a, b) => (a.k[0] - b.k[0]) || (a.k[1] - b.k[1]) || (a.k[2] - b.k[2]));   // by the group of the source (the order of the circle), then the number of the source, then the number of the project
+  const cell = v => { v = String(v ?? ''); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  return '\uFEFF' + [header, ...rows.map(r => r.c)].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+window.downloadChordsCsv = () => {
+  const g = document.getElementById('chordsSvg').__chords; if (!g) return;
+  const text = chordsCsvText(g.leaves.map(l => l.data), g.ties), a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.href = url; a.download = `RevTrack-chords-anonymous-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('CSV გადმოიწერა (ანონიმური)');
+};
 window.setNetOrder = v => { netOrder = v; if (mainListView === 'net' && lastChartProjects) renderNetwork(lastChartProjects, { animate: true }); };
 let netLayout = 'v';   // 'v': the balls in a column, the arcs to the right (half-ellipses that never leave the picture); 'h': the balls in a ROW, the arcs above it, true half-circles (as high as they need to be)
 let netResizeTimer = null;
@@ -4768,11 +4800,14 @@ window.downloadSankeyAsPdf = function() {
 // A click of the person on the "ბადე" / "გრაფიკი" / "კავშირები" buttons. Going from the grid to a chart switches ALL the boxes above it on (the whole structure at once). Coming back to the list
 // from a project does not go through here: the view and the boxes stay as the person left them.
 window.chooseMainListView = function(view) {
+  if ((view === 'net' || view === 'chords') && !isAdminLike()) view = 'grid';   // the network and the chords: for the admin and the super reviewer only (for now)
   const toChart = view !== 'grid' && mainListView === 'grid';
   setMainListView(view);
   if (toChart) setAllSankeyBoxes(true, false);
 };
 window.setMainListView = function(view) {
+  if ((view === 'net' || view === 'chords') && !isAdminLike()) view = 'grid';   // (the same guard, for the callers that do not go through chooseMainListView)
+  document.getElementById('mainViewToggleNet').style.display = document.getElementById('mainViewToggleChords').style.display = isAdminLike() ? '' : 'none';   // their two buttons are seen by the admin and the super reviewer only
   const prev = mainListView;
   mainListView = view;   // 'grid' | 'chart' | 'force' | 'net' | 'chords'
   // each chart keeps its own boxes: leaving one saves them, going straight to another brings back the ones it had
