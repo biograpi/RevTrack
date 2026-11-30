@@ -113,6 +113,28 @@ function personLines(full) {
   var parts = t.split(/\s+/);
   return parts.length < 2 ? [t] : [parts[0], parts.slice(1).join(' ')];
 }
+// "გიორგი გიორგაძე" -> "გ. გიორგაძე" on ONE line (for the site managers: there are many of them, and a name on two lines needs twice the room). When two different people would get the same short
+// name ("გიორგი გიორგაძე" and "გიგა გიორგაძე"), their initials grow ("გიო. გიორგაძე", "გიგ. გიორგაძე") until they differ. The whole name stays in the tip that shows when the mouse is on the node.
+function shortPersonNames(names) {
+  var uniq = [], seen = {};
+  names.forEach(function(n) { if (!seen[n]) { seen[n] = true; uniq.push(n); } });
+  var words = function(n) { return String(n || '').trim().split(/ +/); };
+  var keep = function(n) { var t = String(n || '').trim(); return !t || /^[—–-]/.test(t) || t.indexOf('@') >= 0 || t.indexOf(',') >= 0 || t === 'უცნობი' || words(n).length < 2; };
+  var len = {}; uniq.forEach(function(n) { len[n] = 1; });
+  var make = function(n) {
+    if (keep(n)) return n;
+    var w = words(n), first = Array.from(w[0]);
+    return (len[n] >= first.length ? w[0] : first.slice(0, len[n]).join('') + '.') + ' ' + w.slice(1).join(' ');
+  };
+  for (var round = 0; round < 12; round++) {
+    var groups = {}; uniq.forEach(function(n) { var s = make(n); (groups[s] = groups[s] || []).push(n); });
+    var changed = false;
+    Object.keys(groups).forEach(function(s) { if (groups[s].length > 1) groups[s].forEach(function(n) { if (!keep(n) && len[n] < Array.from(words(n)[0]).length) { len[n]++; changed = true; } }); });
+    if (!changed) break;
+  }
+  var out = {}; uniq.forEach(function(n) { out[n] = make(n); });
+  return out;
+}
 // Labels that would touch each other (a name on two lines needs about 2.3 lines of height, and people with small bars stand only about 20 px apart) are moved apart a little.
 // Only the LABELS move (a few pixels at most, beside their own bar); the bars and the size of the diagram stay as they are.
 function spreadLabels(nodeSel) {
@@ -161,10 +183,11 @@ var PROJECTS = (window.PROJECTS || []).slice().sort(function(a, b) { return PROJ
 
   var reviewerColors = {}, managerColors = {}, pmColors = {}, siteColors = {}, archColors = {}, structColors = {}, mepColors = {}, elecColors = {};
   var nodesById = {};
-  function addNode(id, name, color, full) {
-    if (!nodesById[id]) nodesById[id] = full ? { id: id, name: name, color: color, person: true, full: full } : { id: id, name: name, color: color };
+  function addNode(id, name, color, full, oneLine) {   // oneLine: the name is drawn on ONE line as it is given (the short form of a site manager), the whole name only in the tip
+    if (!nodesById[id]) nodesById[id] = full ? (oneLine ? { id: id, name: name, color: color, full: full } : { id: id, name: name, color: color, person: true, full: full }) : { id: id, name: name, color: color };
     return id;
   }
+  var siteShort = shortPersonNames([].concat.apply([], PROJECTS.map(function(p) { return p.sites || []; })));
   var links = [];
 
   PROJECTS.forEach(function(p) {
@@ -197,7 +220,7 @@ var PROJECTS = (window.PROJECTS || []).slice().sort(function(a, b) { return PROJ
     if (showSite) {
       (p.sites && p.sites.length ? p.sites : ['— არავინ']).forEach(function(siteName) {
         var siteColor = colorFor(siteColors, siteName, SITE_PALETTE);
-        siteTargets.push({ id: addNode('sm:' + siteName, withInitial(siteName), siteColor, siteName), color: siteColor });
+        siteTargets.push({ id: addNode('sm:' + siteName, siteShort[siteName] || siteName, siteColor, siteName, true), color: siteColor });
       });
     }
     var tails = pmTargets.length ? pmTargets : siteTargets;
@@ -255,9 +278,11 @@ var PROJECTS = (window.PROJECTS || []).slice().sort(function(a, b) { return PROJ
     var prefix = id.split(':')[0];
     counts[prefix] = (counts[prefix] || 0) + 1;
   });
-  var maxCount = Math.max(PROJECTS.length, 1);
-  Object.keys(counts).forEach(function(k) { if (counts[k] > maxCount) maxCount = counts[k]; });
-  var height = Math.max(200, maxCount * 50);
+  // The room each column needs: people with their names on TWO lines 50 px per ball; the site managers and the companies (one line) 30 px.
+  // (the padding between two balls: 12 px when a column of ONE-line names decides the height, 20 px as it always was when people with two-line names decide it)
+  var perBall = { sm: 30, c: 30 }, twoLineNeed = PROJECTS.length * 50, oneLineNeed = 0;
+  Object.keys(counts).forEach(function(k) { if (perBall[k]) oneLineNeed = Math.max(oneLineNeed, counts[k] * perBall[k]); else twoLineNeed = Math.max(twoLineNeed, counts[k] * 50); });
+  var height = Math.max(200, twoLineNeed, oneLineNeed), nodePad = oneLineNeed > twoLineNeed ? 12 : 20;
   // THE LOOK OF THE PROJECTS (as in the app): equal rows, the logo (30 px) on the left, the project names in 14 px
   var narrow = width < 700, rowPitch = narrow ? 40 : 56, logoSize = narrow ? 22 : 30, leftPad = logoSize + 8;
   var projectFont = (narrow ? 12.5 : 14) + 'px';
@@ -285,7 +310,7 @@ var columnOrder = (function() {
   });
   return { pos: pos };
 })();
-var sankeyGen = d3.sankey().nodeId(function(d) { return d.id; }).nodeWidth(14).nodePadding(20).nodeSort(function(a, b) { return (columnOrder.pos(a.id) - columnOrder.pos(b.id)) || (a.index - b.index); })
+var sankeyGen = d3.sankey().nodeId(function(d) { return d.id; }).nodeWidth(14).nodePadding(nodePad).nodeSort(function(a, b) { return (columnOrder.pos(a.id) - columnOrder.pos(b.id)) || (a.index - b.index); })
     .extent([[1 + leftPad, 34], [width - 1, height - 5]]);
   var graph = sankeyGen({
     nodes: Object.keys(nodesById).map(function(k) { return Object.assign({}, nodesById[k]); }),
@@ -332,7 +357,7 @@ var sankeyGen = d3.sankey().nodeId(function(d) { return d.id; }).nodeWidth(14).n
   var node = svg.append('g').selectAll('g').data(graph.nodes).join('g');
   node.append('rect').attr('x', function(d) { return d.x0; }).attr('y', function(d) { return d.y0; })
     .attr('height', function(d) { return Math.max(1, d.y1 - d.y0); }).attr('width', function(d) { return d.x1 - d.x0; })
-    .attr('fill', function(d) { return d.color; }).append('title').text(function(d) { return d.person ? d.full : d.name; });
+    .attr('fill', function(d) { return d.color; }).append('title').text(function(d) { return d.full || d.name; });
   // The project's logo in its square, left of the project's bar (part of the project's node): no plate, drawn in light cream, only its shape.
   node.filter(function(d) { return d.id.indexOf('p:') === 0; }).each(function(d) {
     var cy = (d.y0 + d.y1) / 2;
