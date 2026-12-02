@@ -1268,7 +1268,7 @@ body.has-footer .site-footer{display:flex}
       <div class="rp-section" id="rSecWorks">ობიექტზე მიმდინარე და დასრულებული სამუშაოები</div>
       <div id="rWorks"></div>
       <!-- the quality report: numbered issues instead of the photos and the lists of works -->
-      <div class="auth-hint" id="rFixOnlyNote" style="display:none;margin:10px 0 0">ოქმის შეცვლის 24 საათი გავიდა. შეგიძლია თითოეულ საკითხს დაამატო „ხარვეზი გასწორებულია“ ფოტოებით და კომენტარებით.</div>
+      <div class="auth-hint" id="rFixOnlyNote" style="display:none;margin:10px 0 0">ოქმის შეცვლის 7 დღე გავიდა. შეგიძლია თითოეულ საკითხს დაამატო „ხარვეზი გასწორებულია“ ფოტოებით და კომენტარებით.</div>
       <div id="rQNoteBox" style="display:none">
         <div class="rp-section">ზოგადი ინფორმაცია</div>
         <textarea id="rQNote" placeholder="სურვილისამებრ: ზოგადი ინფორმაცია ოქმის შესახებ" maxlength="4000"></textarea>
@@ -1763,7 +1763,7 @@ body.has-footer .site-footer{display:flex}
 "ხარისხის": "Quality",
 "+ ხარისხის ოქმი": "+ Quality report",
 "ახალი ხარისხის ოქმი": "New quality report",
-"ოქმის შეცვლის 24 საათი გავიდა. შეგიძლია თითოეულ საკითხს დაამატო „ხარვეზი გასწორებულია“ ფოტოებით და კომენტარებით.": "The 24 hours for changing the report have passed. You can add \"Defect corrected\" to each issue, with photos and comments.",
+"ოქმის შეცვლის 7 დღე გავიდა. შეგიძლია თითოეულ საკითხს დაამატო „ხარვეზი გასწორებულია“ ფოტოებით და კომენტარებით.": "The 24 hours for changing the report have passed. You can add \"Defect corrected\" to each issue, with photos and comments.",
 "+ საკითხის დამატება": "+ Add an issue",
 "✓ გასწორების დამატება": "✓ Add a correction",
 "✓ გასწორება": "✓ Correction",
@@ -1907,6 +1907,15 @@ body.has-footer .site-footer{display:flex}
 "მაგ. 55": "e.g. 55",
 "ობიექტის მისამართი (ჩანს ოქმებში)": "The object's address (shown in the reports)",
 "რეპორტი": "Report",
+"ხარისხის ოქმები": "Quality reports",
+"ხარვეზები ფოტოებით": "Issues with photos",
+"შენ წერ ოქმებს": "You write the reports",
+"დათვალიერება": "View only",
+" — ხარისხის ოქმები": " — Quality reports",
+"ხარისხის ოქმის დაწერა შეუძლია მხოლოდ ხარისხის ინსპექტორს": "Only a quality inspector can write a quality report",
+"ოქმის შეცვლა შესაძლებელია შექმნიდან 7 დღის განმავლობაში, წაშლა — 24 საათის განმავლობაში": "A report can be changed within 7 days of creation and deleted within 24 hours",
+"ოქმის შეცვლის 7 დღე გავიდა. შეგიძლია თითოეულ საკითხს დაამატო „ხარვეზი გასწორებულია“ ფოტოებით და კომენტარებით.": "The 7 days to change this report have passed. You can still add a \"defect corrected\" entry with photos and comments to each issue.",
+"ოქმის შეცვლის დრო (7 დღე) ამოიწურა": "The time to change this report (7 days) has run out",
 "ოქმი ჯერ არ არის": "No reports yet",
 "ობიექტი:": "Object:",
 "მისამართი:": "Address:",
@@ -2561,11 +2570,14 @@ const isSiteManagerOf = project => !!project && !!currentUser && projectSiteMana
 // quality) of EVERY project, named in it or not. (The project's own lists of site managers and its PM only show names; the PM of a project also changes that project's development chart.)
 const isReportWriterMark = () => currentGlobalRole === 'viewer' && (currentUserIsSiteManager === true || currentUserIsProjectManager === true || currentUserIsQualityInspector === true);
 const canWriteReportsOn = project => isAdminLike() || isReportWriterMark();
-const canWriteQualityReportsOn = project => canWriteReportsOn(project);
+const canWriteQualityReportsOn = project => isAdminLike() || isQualityInspector();   // QUALITY reports: only a quality inspector (and an admin / the super-reviewer); site managers and project managers only read them
 // Changing or deleting a report: an admin always; a site manager or the project manager only their OWN report and only during the first 24 hours after it was created.
-const REPORT_EDIT_WINDOW_MS = 24 * 3600 * 1000;
-const reportEditable = r => !(r && r.createdAt && r.createdAt.toDate) || (Date.now() - r.createdAt.toDate().getTime() <= REPORT_EDIT_WINDOW_MS);   // no time yet (just created, still being saved) counts as new
-const canEditReport = (r, project) => isAdminLike() || (isReportWriterMark() && r.authorId === currentUser?.uid && reportEditable(r));   // a report writer: his own report, first 24 hours
+const REPORT_EDIT_WINDOW_MS = 24 * 3600 * 1000, QUALITY_EDIT_WINDOW_MS = 7 * 24 * 3600 * 1000;   // weekly / daily: 24 hours; a QUALITY report: 7 days to change it (24 hours to delete it)
+const reportWithin = (r, ms) => !(r && r.createdAt && r.createdAt.toDate) || (Date.now() - r.createdAt.toDate().getTime() <= ms);
+const reportEditable = r => reportWithin(r, (r && r.type === 'quality') ? QUALITY_EDIT_WINDOW_MS : REPORT_EDIT_WINDOW_MS);
+const reportWindowLabel = r => (r && r.type === 'quality') ? '7 დღე' : '24 საათი';   // no time yet (just created, still being saved) counts as new
+const canEditReport = (r, project) => isAdminLike() || ((r && r.type === 'quality' ? isQualityInspector() : isReportWriterMark()) && r.authorId === currentUser?.uid && reportEditable(r));
+const canDeleteReport = (r, project) => isAdminLike() || ((r && r.type === 'quality' ? isQualityInspector() : isReportWriterMark()) && r.authorId === currentUser?.uid && reportWithin(r, REPORT_EDIT_WINDOW_MS));   // deleting: 24 hours for every kind   // a report writer: his own report, first 24 hours
 // ── The person's MARKS, shown in the headers next to the name (there used to be a free-text label): a site manager / project manager mark with the projects the person is chosen
 // on ("საიტ მენეჯერი: ბარე", "პროექტ მენეჯერი: ბარე, ბოჰემა, ჰისნი"), and the two marks that belong to no project (interior designer, MEP reviewer). A User who has any mark
 // no longer gets the grey "User" badge: the marks are shown instead. ──
@@ -2593,7 +2605,7 @@ function renderHeaderUser(nameId, roleBadgeId) {
   if (roleBadgeId) document.getElementById(roleBadgeId).style.display = marks.length ? 'none' : '';
 }
 // A QUALITY report can no longer be changed after 24 hours, but anybody who may write reports on the project can still add "defect corrected" entries to its issues.
-const canAddReportFix = (r, project) => reportKind(r) === 'quality' && canWriteQualityReportsOn(project);
+const canAddReportFix = (r, project) => reportKind(r) === 'quality' && canWriteQualityReportsOn(project);   // a quality inspector (or an admin)
 const canReadReports = () => currentGlobalRole !== 'contractor' || isAdminLike(); // everybody but contractors
 function canOpenInSectionAsUser(section) { return (section === 'interior' && canOpenInteriorAsUser()) || (section === 'mep' && canOpenMepAsUser()); }
 let isRegistering = false; // guards onAuthStateChanged from racing with the registration flow
@@ -6055,6 +6067,14 @@ window.showProjectSections = async function(pid) {
         <div class="project-card-creator">${projectSiteManagers(p).length > 1 ? 'საიტ მენეჯერები' : 'საიტ მენეჯერი'}: ${projectSiteManagers(p).length ? esc(projectSiteManagers(p).join(', ')) : '—'}</div>
       </div>
     </div>` : ''}
+    ${canReadReports() ? `<div class="project-card project-card-filled" ${cardStyle} onclick="openQualityReports('${pid}')">
+      <div class="project-card-count" id="pcount-quality"></div>
+      <div class="project-card-body">
+        <div class="project-card-name">ხარისხის ოქმები</div>
+        <div class="project-card-creator">ხარვეზები ფოტოებით</div>
+        <div class="project-card-creator">${canWriteQualityReportsOn(p) ? 'შენ წერ ოქმებს' : 'დათვალიერება'}</div>
+      </div>
+    </div>` : ''}
     ${canReadDevelopment() ? `<div class="project-card project-card-filled" ${cardStyle} onclick="openDevelopment('${pid}')">
       <div class="project-card-body">
         <div class="project-card-name">პროექტის განვითარება</div>
@@ -6073,7 +6093,12 @@ window.showProjectSections = async function(pid) {
   grid.style.display = 'grid';
   if (canReadDevelopment()) getDoc(doc(db,'projects',pid,'development','main')).then(sn => devFillCardLine(pid, sn.exists() ? (sn.data().stages || []).map(devCleanStage) : [])).catch(() => { const e = document.getElementById('pdev-line'); if (e) e.textContent = 'გრაფიკი'; });
   if (canReadBc()) getDoc(doc(db,'projects',pid,'buildContractors','main')).then(sn => bcFillCardLine(sn.exists() ? bcCleanDirections(sn.data().directions) : [])).catch(() => { const e = document.getElementById('pbc-line'); if (e) e.textContent = ''; });
-  if (canReadReports()) getCountFromServer(collection(db,'projects',pid,'reports')).then(c => { const el = document.getElementById('pcount-reports'); if (el) el.textContent = c.data().count; }).catch(() => { const el = document.getElementById('pcount-reports'); if (el) el.textContent = '0'; });
+  if (canReadReports()) {   // the two cards count the same collection: quality reports (type 'quality') in "ხარისხის ოქმები", all the others (also the old ones without a type) in the Report card
+    const setN = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    Promise.all([getCountFromServer(collection(db,'projects',pid,'reports')), getCountFromServer(query(collection(db,'projects',pid,'reports'), where('type','==','quality')))])
+      .then(([all, q]) => { setN('pcount-reports', all.data().count - q.data().count); setN('pcount-quality', q.data().count); })
+      .catch(() => { setN('pcount-reports', '0'); setN('pcount-quality', '0'); });
+  }
 
   ['review','internal','interior','mep'].forEach(async sec => {
     const el = document.getElementById(`pcount-${sec}`);
@@ -8797,14 +8822,20 @@ function reportInfoFromProject(p) {
 // ── The reports screen: the same look as an issue list — the header, a search box, a "+ new report" button and the list of the
 // project's reports (newest first; the "#" heading flips the order). A click on a row opens the report for reading, so anybody who
 // may see the section can look through the old reports; the buttons on a row download the PDF or (for who may) edit / delete. ──
-let reportsSortDesc = true, reportViewId = null;
-window.openReports = async pid => {
+let reportsSortDesc = true, reportViewId = null, reportsMode = 'reports';   // reportsMode: 'reports' (weekly + daily: the Report card) or 'quality' (the card "ხარისხის ოქმები"): the same screen, the same collection
+window.openQualityReports = pid => openReports(pid, 'quality');
+window.openReports = async (pid, mode) => {
+  reportsMode = mode === 'quality' ? 'quality' : 'reports';
   if (!canReadReports()) { showToast('ეს განყოფილება თქვენთვის მიუწვდომელია'); return; }   // contractors: no card, and no way in
   reportsProjectId = pid; reportsList = []; reportsProject = null;
   workChartRange = 'month'; document.getElementById('workRangeMonth').classList.add('active'); document.getElementById('workRangeAll').classList.remove('active');
   setReportsView('list');   // the screen always opens with the list of the reports
   document.getElementById('reportsSearch').value = '';
   document.getElementById('reportsTypeFilter').value = '';
+  const qMode = reportsMode === 'quality';
+  document.getElementById('reportsTypeFilter').style.display = qMode ? 'none' : '';   // the list of the quality card has one kind only; the Report card has no quality kind
+  document.querySelector('#reportsTypeFilter option[value="quality"]').hidden = true;
+  document.getElementById('reportsSwitch').style.display = qMode ? 'none' : '';   // the chart of the works belongs to the weekly / daily reports
   document.getElementById('btnNewReport').style.display = 'none';   // the two "new report" buttons are shown below once we know whether this person may write here
   document.getElementById('btnNewDailyReport').style.display = 'none';
   document.getElementById('btnNewQualityReport').style.display = 'none';
@@ -8819,12 +8850,13 @@ window.openReports = async pid => {
   try {
     const pd = await getDoc(doc(db, 'projects', pid));
     reportsProject = pd.exists() ? pd.data() : {};
-    document.getElementById('reportsHdrProject').textContent = (reportsProject.name || 'პროექტი') + ' — რეპორტი';
+    document.getElementById('reportsHdrProject').textContent = (reportsProject.name || 'პროექტი') + (qMode ? ' — ხარისხის ოქმები' : ' — რეპორტი');
     const mayWrite = canWriteReportsOn(reportsProject);   // every site manager, project manager and quality inspector: all three kinds of report, on every project
-    document.getElementById('btnNewReport').style.display = mayWrite ? '' : 'none';
-    document.getElementById('btnNewDailyReport').style.display = mayWrite ? '' : 'none';
-    document.getElementById('btnNewQualityReport').style.display = mayWrite ? '' : 'none';
-    document.getElementById('reportsHint').textContent = mayWrite ? '' : 'ახალი ოქმის დაწერა შეუძლია საიტ მენეჯერს, პროექტ მენეჯერს და ხარისხის ინსპექტორს';
+    const mayWriteQ = canWriteQualityReportsOn(reportsProject);   // quality reports: only a quality inspector (and an admin)
+    document.getElementById('btnNewReport').style.display = !qMode && mayWrite ? '' : 'none';
+    document.getElementById('btnNewDailyReport').style.display = !qMode && mayWrite ? '' : 'none';
+    document.getElementById('btnNewQualityReport').style.display = qMode && mayWriteQ ? '' : 'none';
+    document.getElementById('reportsHint').textContent = qMode ? (mayWriteQ ? '' : 'ხარისხის ოქმის დაწერა შეუძლია მხოლოდ ხარისხის ინსპექტორს') : (mayWrite ? '' : 'ახალი ოქმის დაწერა შეუძლია საიტ მენეჯერს, პროექტ მენეჯერს და ხარისხის ინსპექტორს');
     await loadReports();
   } catch (e) { document.getElementById('reportsTbody').textContent = 'შეცდომა: ' + e.message; }
 };
@@ -8848,16 +8880,18 @@ async function loadReports() {
 }
 // The reports that match the search box (every typed word must appear in the code, kind, date, author, photo descriptions or works) and the
 // chosen kind, newest first (by date, then by number) or the other way round.
+const modeReports = () => reportsList.filter(r => (reportKind(r) === 'quality') === (reportsMode === 'quality'));   // the list of the open card: quality reports only, or everything else
 function filteredReports() {
   const words = document.getElementById('reportsSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const kind = document.getElementById('reportsTypeFilter').value;
   const text = r => [reportCode(reportsProject, r), REPORT_KIND_LABEL[reportKind(r)], reportDate(r.date), r.authorName, ...(r.photos || []).map(ph => ph.caption), ...(r.completed || []), ...(r.ongoing || []), ...(r.planned || []), ...qualityText(r), ...dailyText(r)].join(' ').toLowerCase();
   const order = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || ((a.number || 0) - (b.number || 0));
-  return reportsList.filter(r => (!kind || reportKind(r) === kind) && words.every(w => text(r).includes(w))).sort((a, b) => reportsSortDesc ? order(b, a) : order(a, b));
+  return modeReports().filter(r => (!kind || reportKind(r) === kind) && words.every(w => text(r).includes(w))).sort((a, b) => reportsSortDesc ? order(b, a) : order(a, b));
 }
 function renderReportsList() {
   const rows = filteredReports();
-  document.getElementById('reportsCount').textContent = `სულ ოქმი: ${reportsList.length}` + (rows.length !== reportsList.length ? ` (ნაჩვენებია: ${rows.length})` : '');
+  const all = modeReports();
+  document.getElementById('reportsCount').textContent = `სულ ოქმი: ${all.length}` + (rows.length !== all.length ? ` (ნაჩვენებია: ${rows.length})` : '');
   const head = document.getElementById('rpHeadNumber'); head.classList.toggle('sort-desc', reportsSortDesc); head.classList.toggle('sort-asc', !reportsSortDesc);
   document.getElementById('reportsTbody').innerHTML = rows.length ? rows.map(r => `
     <div class="issue-row report-grid-row rp-${reportKind(r)}" onclick="openReportView('${r.id}')">
@@ -8867,11 +8901,11 @@ function renderReportsList() {
       <div class="issue-title-cell">${esc(r.authorName || '')}</div>
       <div class="rp-actions">
         ${reportKind(r) !== 'daily' ? `<button class="btn-secondary" style="padding:4px 9px;font-size:11.5px" onclick="event.stopPropagation(); downloadReportPdf('${r.id}')">⬇ PDF</button>` : ''}
-        ${canEditReport(r, reportsProject) ? `<button class="icon-btn" title="რედაქტირება" onclick="event.stopPropagation(); openReportForm('${r.id}')">${ICON_EDIT}</button>
-          <button class="icon-btn del" title="წაშლა" onclick="event.stopPropagation(); deleteReport('${r.id}')">${ICON_DELETE}</button>` : ''}
+        ${canEditReport(r, reportsProject) ? `<button class="icon-btn" title="რედაქტირება" onclick="event.stopPropagation(); openReportForm('${r.id}')">${ICON_EDIT}</button>` : ''}
+        ${canDeleteReport(r, reportsProject) ? `<button class="icon-btn del" title="წაშლა" onclick="event.stopPropagation(); deleteReport('${r.id}')">${ICON_DELETE}</button>` : ''}
         ${!canEditReport(r, reportsProject) && canAddReportFix(r, reportsProject) ? `<button class="btn-secondary" style="padding:4px 9px;font-size:11.5px" title="ხარვეზის გასწორების დამატება" onclick="event.stopPropagation(); openReportForm('${r.id}')">✓ გასწორება</button>` : ''}
       </div>
-    </div>`).join('') : `<div style="padding:20px;color:var(--ink-light);font-size:13px">${reportsList.length ? 'ძებნით არაფერი მოიძებნა' : 'ოქმი ჯერ არ არის'}</div>`;
+    </div>`).join('') : `<div style="padding:20px;color:var(--ink-light);font-size:13px">${all.length ? 'ძებნით არაფერი მოიძებნა' : 'ოქმი ჯერ არ არის'}</div>`;
 }
 document.getElementById('reportsSearch').addEventListener('input', renderReportsList);
 document.getElementById('reportsTypeFilter').addEventListener('change', renderReportsList);
@@ -8926,6 +8960,7 @@ window.openReportForm = (id, type) => {
   document.getElementById('rAuthor').value = editingReport ? (editingReport.authorName || '') : currentUserName;
   document.getElementById('reportFormTitle').textContent = reportFixOnly ? `გასწორების დამატება ${reportCode(reportsProject, editingReport)}` : editingReport ? `ოქმის რედაქტირება ${reportCode(reportsProject, editingReport)}` : (reportFormType === 'daily' ? 'ახალი ყოველდღიური ოქმი' : reportFormType === 'quality' ? 'ახალი ხარისხის ოქმი' : 'ახალი ყოველკვირეული ოქმი');
   document.getElementById('rDailyNote').style.display = reportFormType === 'daily' ? '' : 'none';
+  document.getElementById('rWindowNote').textContent = reportFormType === 'quality' ? 'ოქმის შეცვლა შესაძლებელია შექმნიდან 7 დღის განმავლობაში, წაშლა — 24 საათის განმავლობაში' : 'ოქმის შეცვლა და წაშლა შესაძლებელია მხოლოდ შექმნიდან 24 საათის განმავლობაში';
   document.getElementById('rWindowNote').style.display = isAdminLike() || reportFixOnly ? 'none' : '';   // an admin may change a report at any time (the limited form has a note of its own)
   updateReportCodePreview();
   if (reportFormType === 'quality') qLoadState(editingReport); else { qIssues = []; }
@@ -9082,12 +9117,12 @@ window.saveReport = async () => {
     cm('reportModal');
     showToast('ოქმი შენახულია');
     await loadReports();
-  } catch (e) { alert(e && e.code === 'permission-denied' && editingReport && !isAdminLike() ? 'ოქმის შეცვლის დრო (24 საათი) ამოიწურა' : 'შეცდომა შენახვისას: ' + e.message); }
+  } catch (e) { alert(e && e.code === 'permission-denied' && editingReport && !isAdminLike() ? `ოქმის შეცვლის დრო (${reportWindowLabel(editingReport)}) ამოიწურა` : 'შეცდომა შენახვისას: ' + e.message); }
   finally { btn.disabled = false; btn.textContent = 'შენახვა'; }
 };
 window.deleteReport = async id => {
   const r = reportsList.find(x => x.id === id);
-  if (!r || !canEditReport(r, reportsProject)) return;
+  if (!r || !canDeleteReport(r, reportsProject)) return;
   if (!confirm(`წავშალო ოქმი ${reportCode(reportsProject, r)}? მისი ფოტოებიც წაიშლება.`)) return;
   try {
     await deleteDoc(doc(db, 'projects', reportsProjectId, 'reports', id));
@@ -9468,7 +9503,7 @@ async function saveQualityReport() {
     cm('reportModal');
     showToast('ოქმი შენახულია');
     await loadReports();
-  } catch (e) { alert(e && e.code === 'permission-denied' && editingReport && !isAdminLike() && !limited ? 'ოქმის შეცვლის დრო (24 საათი) ამოიწურა' : 'შეცდომა შენახვისას: ' + e.message); }
+  } catch (e) { alert(e && e.code === 'permission-denied' && editingReport && !isAdminLike() && !limited ? `ოქმის შეცვლის დრო (${reportWindowLabel(editingReport)}) ამოიწურა` : 'შეცდომა შენახვისას: ' + e.message); }
   finally { btn.disabled = false; btn.textContent = 'შენახვა'; }
 }
 
