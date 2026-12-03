@@ -9667,9 +9667,38 @@ async function loadReportPhoto(ph) {   // → { caption, dataUrl, width, height 
     const resp = await fetch(ph.url); if (!resp.ok) throw new Error(resp.status);
     const blob = await resp.blob();
     const dataUrl = await new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.onerror = reject; fr.readAsDataURL(blob); });
-    const size = await new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight }); img.onerror = reject; img.src = dataUrl; });
-    return { caption: ph.caption, dataUrl, width: size.w, height: size.h };
+    const img = await new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = reject; im.src = dataUrl; });
+    return { caption: ph.caption, dataUrl, width: img.naturalWidth, height: img.naturalHeight, _img: img, _src: dataUrl, _bytes: Math.round((dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75) };   // (_img, _src, _bytes: for shrinkPhotosForPdf, which removes them)
   } catch (e) { return { caption: ph.caption, dataUrl: null }; }
+}
+// The PDF is only as big as its pictures (the JPEGs go into it as they are), and the stored ones are 2000 px: much more than a page-wide picture needs. So the pictures of ONE pdf are redrawn smaller,
+// in the browser, just before it is built (what is stored does not change): the first step that brings all of them under the budget is used, so a small report keeps (almost) its quality and a big one loses only what it must.
+// A picture that is already smaller than its redrawn version is left as it is, and a picture is never enlarged.
+const PDF_PHOTO_BUDGET = 4.2 * 1024 * 1024;   // the pictures; the fonts and the text bring the pdf to about 5 MB
+const PDF_PHOTO_STEPS = [[1600, .80], [1400, .76], [1200, .72], [1000, .68], [800, .62]];   // [the longer side in pixels, JPEG quality]
+async function shrinkPhotosForPdf(list) {
+  const ph = list.filter(p => p && p.dataUrl && p._img);
+  if (!ph.length) return;
+  const bytesOf = u => Math.round((u.length - u.indexOf(',') - 1) * 0.75);
+  let best = null;
+  for (const [maxDim, q] of PDF_PHOTO_STEPS) {
+    const out = []; let sum = 0;
+    for (const [i, p] of ph.entries()) {
+      const k = Math.min(1, maxDim / Math.max(p.width, p.height));
+      let w = Math.max(1, Math.round(p.width * k)), h = Math.max(1, Math.round(p.height * k)), u = p._src, b = p._bytes;
+      if (k < 1 || p._bytes > 150 * 1024) {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(p._img, 0, 0, w, h);
+        const u2 = c.toDataURL('image/jpeg', q), b2 = bytesOf(u2);
+        if (b2 < p._bytes) { u = u2; b = b2; } else { w = p.width; h = p.height; }
+      } else { w = p.width; h = p.height; }
+      out.push({ u, w, h }); sum += b;
+      if (i % 4 === 3) await new Promise(r => setTimeout(r));   // let the page breathe
+    }
+    best = out;
+    if (sum <= PDF_PHOTO_BUDGET) break;
+  }
+  ph.forEach((p, i) => { p.dataUrl = best[i].u; p.width = best[i].w; p.height = best[i].h; delete p._img; delete p._src; delete p._bytes; });
 }
 window.downloadReportPdf = async id => {
   const r = reportsList.find(x => x.id === id); if (!r || reportKind(r) === 'daily') return;   // a daily report has no PDF
@@ -9692,6 +9721,7 @@ window.downloadReportPdf = async id => {
       const photos = []; for (const ph of (r.photos || [])) photos.push(await loadReportPhoto(ph));
       report = { code: reportCode(reportsProject, r), number: r.number, date: r.date, authorName: r.authorName, info, photos, completed: r.completed, ongoing: r.ongoing, planned: r.planned };
     }
+    await shrinkPhotosForPdf(report.kind === 'quality' ? report.issues.flatMap(it => [...it.photos, ...(it.fix ? it.fix.photos : [])]) : report.photos);
     const pdf = renderReportPdf(window.jspdf.jsPDF, report, { fontRegular: fonts.regular, fontBold: fonts.bold, logo: REPORT_LOGO, downloadedOn: todayDotted() });
     pdf.save(`${reportCode(reportsProject, r).replace(/[^\w-]+/g, '_')}.pdf`);   // e.g. MZK-wR-057.pdf, MZK-qR-001.pdf
   } catch (e) {
