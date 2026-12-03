@@ -997,11 +997,13 @@ body.has-footer .site-footer{display:flex}
       <option value="daily">ყოველდღიური</option>
       <option value="quality">ხარისხის</option>
     </select>
+    <select class="fsel" id="reportsMonthFilter"><option value="">ყველა თვე</option></select>
   </div>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <button class="btn-primary" id="btnNewReport" style="display:none" onclick="openReportForm(null, 'weekly')">+ ყოველკვირეული ოქმი</button>
     <button class="btn-primary" id="btnNewDailyReport" style="display:none" onclick="openReportForm(null, 'daily')">+ ყოველდღიური ოქმი</button>
     <button class="btn-primary" id="btnNewQualityReport" style="display:none" onclick="openReportForm(null, 'quality')">+ ხარისხის ოქმი</button>
+    <button class="btn-hdr" id="btnDailyExcel" style="display:none" onclick="downloadDailyExcel()" title="ყველა ის ყოველდღიური ოქმი, რაც ახლა სიაში ჩანს, ერთ ექსელის ფაილში">⬇ ექსელი</button>
     <div class="stats-row"><span class="stat-chip closed" id="reportsCount">0</span></div>
   </div>
 </div>
@@ -1914,6 +1916,21 @@ body.has-footer .site-footer{display:flex}
 "ობიექტის მისამართი (ჩანს ოქმებში)": "The object's address (shown in the reports)",
 "რეპორტი": "Report",
 "თბილისი": "Tbilisi",
+"ყველა თვე": "All months",
+"მარტი": "March",
+"⬇ ექსელი": "⬇ Excel",
+"ამ ფილტრით ყოველდღიური ოქმი არ არის": "There is no daily report with this filter",
+"იანვარი": "January",
+"თებერვალი": "February",
+"აპრილი": "April",
+"მაისი": "May",
+"ივნისი": "June",
+"ივლისი": "July",
+"აგვისტო": "August",
+"სექტემბერი": "September",
+"ოქტომბერი": "October",
+"ნოემბერი": "November",
+"დეკემბერი": "December",
 "კოორდინატები (რუკა)": "Coordinates (map)",
 "კოორდინატები არასწორია. ჩაწერე ორი რიცხვი, მაგ.: 41.7273473712467, 44.76027528332871": "The coordinates are not valid. Enter two numbers, e.g.: 41.7273473712467, 44.76027528332871",
 "ერთ პროექტსაც არ აქვს ადგილი რუკაზე": "No project has a place on the map yet",
@@ -8949,6 +8966,7 @@ window.openReports = async (pid, mode) => {
   setReportsView('list');   // the screen always opens with the list of the reports
   document.getElementById('reportsSearch').value = '';
   document.getElementById('reportsTypeFilter').value = '';
+  document.getElementById('reportsMonthFilter').value = ''; document.getElementById('reportsMonthFilter').dataset.sig = '';
   const qMode = reportsMode === 'quality';
   document.getElementById('reportsTypeFilter').style.display = qMode ? 'none' : '';   // the list of the quality card has one kind only; the Report card has no quality kind
   document.querySelector('#reportsTypeFilter option[value="quality"]').hidden = true;
@@ -8973,6 +8991,7 @@ window.openReports = async (pid, mode) => {
     document.getElementById('btnNewReport').style.display = !qMode && mayWrite ? '' : 'none';
     document.getElementById('btnNewDailyReport').style.display = !qMode && mayWrite ? '' : 'none';
     document.getElementById('btnNewQualityReport').style.display = qMode && mayWriteQ ? '' : 'none';
+    document.getElementById('btnDailyExcel').style.display = !qMode && canExportDailyExcel() ? '' : 'none';   // the daily reports as one Excel file: every project manager (and an admin)
     document.getElementById('reportsHint').textContent = qMode ? (mayWriteQ ? '' : 'ხარისხის ოქმის დაწერა შეუძლია მხოლოდ ხარისხის ინსპექტორს') : (mayWrite ? '' : 'ახალი ოქმის დაწერა შეუძლია საიტ მენეჯერს, პროექტ მენეჯერს და ხარისხის ინსპექტორს');
     await loadReports();
   } catch (e) { document.getElementById('reportsTbody').textContent = 'შეცდომა: ' + e.message; }
@@ -9003,9 +9022,52 @@ function filteredReports() {
   const kind = document.getElementById('reportsTypeFilter').value;
   const text = r => [reportCode(reportsProject, r), REPORT_KIND_LABEL[reportKind(r)], reportDate(r.date), r.authorName, ...(r.photos || []).map(ph => ph.caption), ...(r.completed || []), ...(r.ongoing || []), ...(r.planned || []), ...qualityText(r), ...dailyText(r)].join(' ').toLowerCase();
   const order = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || ((a.number || 0) - (b.number || 0));
-  return modeReports().filter(r => (!kind || reportKind(r) === kind) && words.every(w => text(r).includes(w))).sort((a, b) => reportsSortDesc ? order(b, a) : order(a, b));
+  const month = document.getElementById('reportsMonthFilter').value;   // 'YYYY-MM' or all
+  return modeReports().filter(r => (!kind || reportKind(r) === kind) && (!month || String(r.date || '').startsWith(month)) && words.every(w => text(r).includes(w))).sort((a, b) => reportsSortDesc ? order(b, a) : order(a, b));
 }
+const GEORGIAN_MONTHS_FULL = ['იანვარი', 'თებერვალი', 'მარტი', 'აპრილი', 'მაისი', 'ივნისი', 'ივლისი', 'აგვისტო', 'სექტემბერი', 'ოქტომბერი', 'ნოემბერი', 'დეკემბერი'];
+// the months in which this card has a report: the choices of the month filter (rebuilt when the list of months changes, the chosen month is kept while it still exists)
+function fillReportsMonthFilter() {
+  const sel = document.getElementById('reportsMonthFilter');
+  const months = [...new Set(modeReports().map(r => String(r.date || '').slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort().reverse();
+  const sig = months.join(',');
+  if (sel.dataset.sig === sig) return;
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">ყველა თვე</option>' + months.map(m => `<option value="${m}">${m.slice(0, 4)} ${GEORGIAN_MONTHS_FULL[Number(m.slice(5)) - 1]}</option>`).join('');
+  sel.value = months.includes(keep) ? keep : '';
+  sel.dataset.sig = sig;
+}
+document.getElementById('reportsMonthFilter').addEventListener('change', renderReportsList);
+const canExportDailyExcel = () => isAdminLike() || (currentGlobalRole === 'viewer' && currentUserIsProjectManager === true);
+// All the DAILY reports that the list shows now (the month, the search and the sort are respected) as ONE sheet, one row per item of a report: only the data, no pictures.
+window.downloadDailyExcel = async () => {
+  if (!canExportDailyExcel()) return;
+  const reports = filteredReports().filter(r => reportKind(r) === 'daily').slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || ((a.number || 0) - (b.number || 0)));
+  if (!reports.length) { showToast('ამ ფილტრით ყოველდღიური ოქმი არ არის'); return; }
+  try {
+    const num = v => { const n = Number(String(v == null ? '' : v).replace(',', '.')); return String(v == null ? '' : v).trim() !== '' && isFinite(n) ? n : (v == null ? '' : String(v)); };
+    const rows = [];
+    reports.forEach(r => {
+      const base = { date: reportDate(r.date), code: reportCode(reportsProject, r), author: r.authorName || '' };
+      const items = dailyItemsOf(r);
+      if (!items.length) rows.push({ ...base, title: '', mark: '', work: '', people: '', progress: '', note: '' });
+      items.forEach(it => rows.push({ ...base, title: it.title || '', mark: it.mark || '', work: it.work || '', people: num(it.people), progress: num(it.progress), note: it.note || '' }));
+    });
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('ყოველდღიური ოქმები');
+    ws.columns = autoColumns(['თარიღი', 'ოქმი', 'ავტორი', 'სათაური', 'ნიშნული', 'სამუშაო', 'ხალხი', 'პროგრესი', 'შენიშვნა'], rows, ['date', 'code', 'author', 'title', 'mark', 'work', 'people', 'progress', 'note'], 10, 45);
+    ws.addRows(rows);
+    ws.getRow(1).font = { bold: true };
+    ws.views = [{ state: 'frozen', ySplit: 1 }];
+    ws.eachRow(row => row.eachCell(cell => { cell.alignment = { wrapText: true, vertical: 'top' }; }));
+    const buf = await wb.xlsx.writeBuffer();
+    const month = document.getElementById('reportsMonthFilter').value || 'ყველა';
+    const safeName = ((reportsProject && reportsProject.name) || 'პროექტი').replace(/[\\\/*?:[\]]/g, '').slice(0, 30);
+    saveBlobAs(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${safeName}_დღიური_${month}.xlsx`);
+  } catch (e) { alert('შეცდომა ექსპორტისას: ' + e.message); }
+};
 function renderReportsList() {
+  fillReportsMonthFilter();
   const rows = filteredReports();
   const all = modeReports();
   document.getElementById('reportsCount').textContent = `სულ ოქმი: ${all.length}` + (rows.length !== all.length ? ` (ნაჩვენებია: ${rows.length})` : '');
@@ -9408,7 +9470,7 @@ window.setReportsView = v => {
   const chart = reportsView === 'chart', $ = id => document.getElementById(id);
   $('rpViewList').classList.toggle('active', !chart); $('rpViewChart').classList.toggle('active', chart);
   document.querySelector('#reportsScreen .reports-scroll').style.display = chart ? 'none' : '';
-  ['reportsSearch', 'reportsTypeFilter', 'reportsCount'].forEach(id => { $(id).style.display = chart ? 'none' : ''; });
+  ['reportsSearch', 'reportsTypeFilter', 'reportsMonthFilter', 'reportsCount'].forEach(id => { $(id).style.display = chart ? 'none' : ''; });
   $('reportsWorkChart').style.display = chart ? '' : 'none';
   if (chart) renderWorkChart(); else if (workChartInstance) { workChartInstance.destroy(); workChartInstance = null; }
 };
