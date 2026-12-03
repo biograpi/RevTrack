@@ -4033,14 +4033,39 @@ function renderTbilisiMap(projects) {
   poly(TBILISI_MAP.m, 'tb-muni', 'rgba(255,255,255,.025)', 'rgba(255,255,255,.14)', 0.8);
   poly(TBILISI_MAP.d, 'tb-district', 'rgba(255,255,255,.06)', 'rgba(255,255,255,.34)', 1);
   TBILISI_MAP.r.forEach(line => g.append('path').attr('d', path({ type: 'LineString', coordinates: line })).attr('fill', 'none').attr('stroke', '#5ab0ff').attr('stroke-opacity', .8).attr('stroke-width', 2.4).attr('stroke-linecap', 'round').attr('stroke-linejoin', 'round'));
-  // the projects that have a place: the logo, in the ink of the other charts, on a dark disc with a ring in the project's colour; a click opens the project
-  const R = Math.max(18, Math.min(28, Math.min(W, H) / 28));
+  // the projects that have a place: a small black disc with the logo (cream ink) and a wine ring, as the cards of the grid; with the mouse on it the disc stretches into a pill with the project's name, and the ring, the name and the logo take the project's colour; a click opens the project
+  const R = Math.max(9, Math.min(14, Math.min(W, H) / 56)), WINE = '#b63a32', CREAM = '#f1eece', FS = 12;
+  const nameOf = p => (window.__i18nTranslit || (n => n))(p.name || '');
   const pts = (projects || []).map(p => ({ p, ll: projectLatLng(p) })).filter(x => x.ll).map(x => ({ p: x.p, xy: proj([x.ll.lng, x.ll.lat]) })).filter(x => x.xy && x.xy[0] > 0 && x.xy[0] < W && x.xy[1] > 0 && x.xy[1] < H);
-  const node = svg.append('g').selectAll('g').data(pts).join('g').attr('transform', d => `translate(${d.xy[0]},${d.xy[1]})`).style('cursor', 'pointer').on('click', (e, d) => showProjectSections(d.p.id));
-  node.append('title').text(d => d.p.name || '');
-  node.append('circle').attr('r', R).attr('fill', '#000');   // a black disc, no ring
-  node.append('image').attr('href', d => (typeof d.p.logo === 'string' && d.p.logo) ? d.p.logo : DEFAULT_PROJECT_LOGO).attr('filter', 'url(#tb-logo-ink)').attr('preserveAspectRatio', 'xMidYMid meet').attr('x', -R * .44).attr('y', -R * .44).attr('width', R * .88).attr('height', R * .88);
-  node.append('text').attr('y', R + 13).attr('text-anchor', 'middle').attr('fill', '#f1eece').attr('font-size', 12).attr('font-weight', 600).attr('paint-order', 'stroke').attr('stroke', '#1a1120').attr('stroke-width', 3).text(d => (window.__i18nTranslit || (n => n))(d.p.name || ''));
+  pts.forEach((d, i) => {   // the logo's ink in the project's colour, for the hover
+    d.color = d.p.color || '#c9a6ff'; d.ink = 'tb-ink-' + i;
+    const f = defs.append('filter').attr('id', d.ink).attr('color-interpolation-filters', 'sRGB');
+    f.append('feFlood').attr('flood-color', d.color).attr('result', 'ink'); f.append('feComposite').attr('in', 'ink').attr('in2', 'SourceGraphic').attr('operator', 'in');
+  });
+  const holder = svg.append('g');
+  const node = holder.selectAll('g').data(pts).join('g').attr('transform', d => `translate(${d.xy[0]},${d.xy[1]})`).style('cursor', 'pointer').on('click', (e, d) => showProjectSections(d.p.id));
+  node.each(function(d) {   // (no browser tooltip: the name appears in the stretched pill)
+    const g = d3.select(this);
+    const txt = g.append('text').attr('font-size', FS).attr('font-weight', 600).attr('fill', CREAM).attr('opacity', 0).attr('dominant-baseline', 'central').attr('pointer-events', 'none').text(nameOf(d.p));
+    const tw = txt.node().getComputedTextLength ? txt.node().getComputedTextLength() : 60;
+    const ext = R + 8 + tw + 12;   // how far from the centre the pill reaches
+    d.left = d.xy[0] + ext > W - 6;   // near the right edge the pill stretches to the left
+    d.ext = ext;
+    txt.attr('x', d.left ? -(R + 8) : R + 8).attr('text-anchor', d.left ? 'end' : 'start');
+    const rect = g.insert('rect', 'text').attr('class', 'tb-pill').attr('y', -R).attr('height', 2 * R).attr('rx', R).attr('fill', '#000').attr('stroke', WINE).attr('stroke-width', 1.6)
+      .attr('x', -R).attr('width', 2 * R);
+    g.insert('image').attr('class', 'tb-logo').attr('href', (typeof d.p.logo === 'string' && d.p.logo) ? d.p.logo : DEFAULT_PROJECT_LOGO).attr('filter', 'url(#tb-logo-ink)').attr('preserveAspectRatio', 'xMidYMid meet').attr('x', -R * .56).attr('y', -R * .56).attr('width', R * 1.12).attr('height', R * 1.12).attr('pointer-events', 'none');
+    g.on('mouseenter', function() {
+      d3.select(this).raise();
+      rect.transition().duration(180).attr('stroke', d.color).attr('x', d.left ? -d.ext : -R).attr('width', R + d.ext);
+      txt.transition().duration(180).attr('opacity', 1).attr('fill', d.color);
+      g.select('.tb-logo').attr('filter', `url(#${d.ink})`);
+    }).on('mouseleave', function() {
+      rect.transition().duration(180).attr('stroke', WINE).attr('x', -R).attr('width', 2 * R);
+      txt.transition().duration(120).attr('opacity', 0).attr('fill', CREAM);
+      g.select('.tb-logo').attr('filter', 'url(#tb-logo-ink)');
+    });
+  });
   if (!pts.length) svg.append('text').attr('x', W / 2).attr('y', H - 14).attr('text-anchor', 'middle').attr('fill', 'rgba(255,255,255,.5)').attr('font-size', 13).text(tr('ერთ პროექტსაც არ აქვს ადგილი რუკაზე'));
   svg.append('text').attr('x', 8).attr('y', H - 6).attr('text-anchor', 'start').attr('fill', 'rgba(255,255,255,.4)').attr('font-size', 10).text('© OpenStreetMap contributors');
 }
