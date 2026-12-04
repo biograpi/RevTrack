@@ -240,6 +240,7 @@ select.fsel{border:1px solid var(--rule);border-radius:var(--r);padding:7px 9px;
 .dm-only-tag{font-size:10px;opacity:.55;vertical-align:middle}
 .issue-num-cell{font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:500;color:var(--ink)}
 .issue-row.sub-issue .issue-num-cell{padding-left:16px;color:var(--ink-light)}
+.issue-num-cell.is-new{font-weight:800}   /* a new issue (not opened yet): its number is bold */
 .issue-row.sub-issue .issue-title-cell{padding-left:16px}
 .issue-title-cell{font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .photo-gallery{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
@@ -1917,6 +1918,7 @@ body.has-footer .site-footer{display:flex}
 "რეპორტი": "Report",
 "თბილისი": "Tbilisi",
 "ყველა თვე": "All months",
+"ახალი საკითხი": "New issue",
 "მარტი": "March",
 "📊 ექსელი": "📊 Excel",
 "ამ ფილტრით ყოველდღიური ოქმი არ არის": "There is no daily report with this filter",
@@ -7989,6 +7991,7 @@ function render() {
     const canEditThis = canEditIssue(issue);
     const canDelete = canDeleteIssue(issue);
     const unread = showUnread && isIssueUnread(issue);
+    const isNew = showUnread && isIssueNew(issue);
     const cmtHtml = (issue.commentCount||0)>0
       ? `<span class="issue-comment-count${unread?' unread':''}">${unread?ICON_COMMENT_FILLED:ICON_COMMENT}${issue.commentCount}</span>`
       : `<span class="issue-comment-count" style="opacity:.3">—</span>`;
@@ -8003,7 +8006,7 @@ function render() {
     const isMuted = sectionCanHide(currentSection) && (issue.visibility === 'biograpi' || isDraft);
     const lockTitle = isDraft ? 'დრაფტი — ხედავს მხოლოდ შემქმნელი' : 'ხილვადია მხოლოდ დიზაინ მენეჯერისთვის/რევიზორისთვის';
     return `<div class="issue-row issue-grid-row ${issue.status}${issue.seqMinor?' sub-issue':''}${isMuted?' issue-row-muted':''}" data-id="${issue.id}">
-      <div class="issue-num-cell">${esc(formatIssueNum(issue.seqMajor, issue.seqMinor))}${isMuted?` <span class="dm-only-tag" title="${lockTitle}">🔒</span>`:''}</div>
+      <div class="issue-num-cell${isNew?' is-new':''}"${isNew?' title="ახალი საკითხი"':''}>${esc(formatIssueNum(issue.seqMajor, issue.seqMinor))}${isMuted?` <span class="dm-only-tag" title="${lockTitle}">🔒</span>`:''}</div>
       <div data-label="დისციპლინა"><span class="disc-tag disc-${issue.disc}">${discL[issue.disc]||issue.disc}</span></div>
       <div class="issue-title-cell">${esc(issue.title)}</div>
       <div class="issue-photo-cell" data-label="სურათები">${(issue.photos&&issue.photos.length)?`<span class="photo-indicator" title="${issue.photos.length} სურათი">📷${issue.photos.length}</span>`:'—'}</div>
@@ -8783,6 +8786,13 @@ function isIssueUnread(issue) {
   const lastCommentMs = issue.lastCommentAt.toMillis ? issue.lastCommentAt.toMillis() : 0;
   const lastSeenMs = myCommentReads[issue.id] || 0;
   return lastCommentMs > lastSeenMs;
+}
+// A NEW issue for this user: made after the day this was introduced (older issues are not marked), not made by himself, and not opened by him yet (the same "seen" marks as the comments: a mark exists as soon as he opened it).
+// Its number is shown in bold until he opens it.
+const NEW_ISSUE_SINCE_MS = Date.parse('2026-12-04T08:15:00Z');
+function isIssueNew(issue) {
+  const created = issue.createdAt && issue.createdAt.toMillis ? issue.createdAt.toMillis() : 0;
+  return created > NEW_ISSUE_SINCE_MS && issue.createdBy !== currentUser?.uid && !myCommentReads[issue.id];
 }
 // Roles that see unread-comment markers.
 const UNREAD_ROLES = ['design_manager','reviewer','contractor','admin','viewer'];
