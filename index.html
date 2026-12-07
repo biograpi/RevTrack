@@ -1092,6 +1092,7 @@ body.has-footer .site-footer{display:flex}
       <option value="rejected">უარყოფილი</option>
     </select>
     <select class="fsel" id="hoTypeFilter"><option value="">ყველა სამუშაო</option></select>
+    <select class="fsel" id="hoBlockFilter"><option value="">ყველა ბლოკი</option></select>
   </div>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <button class="btn-primary" id="btnNewHandover" style="display:none" onclick="openHandoverForm(null)">+ ახალი საკითხი</button>
@@ -10848,7 +10849,7 @@ function hoCleanLevel(v) {
 window.openHandovers = async pid => {
   hoProjectId = pid; hoList = []; hoProject = null; hoViewId = null;
   document.getElementById('hoSearch').value = ''; document.getElementById('hoStatusFilter').value = '';
-  document.getElementById('hoTypeFilter').innerHTML = '<option value="">ყველა სამუშაო</option>';
+  document.getElementById('hoTypeFilter').innerHTML = '<option value="">ყველა სამუშაო</option>'; document.getElementById('hoBlockFilter').innerHTML = '<option value="">ყველა ბლოკი</option>'; document.getElementById('hoBlockFilter').dataset.sig = ''; document.getElementById('hoTypeFilter').dataset.sig = '';
   document.getElementById('btnNewHandover').style.display = 'none';
   document.getElementById('hoHint').textContent = ''; document.getElementById('hoCount').textContent = '';
   document.getElementById('hoTbody').textContent = 'იტვირთება...';
@@ -10886,9 +10887,9 @@ async function loadHandovers() {
 const hoKnownTypes = () => [...new Set(hoList.map(h => String(h.workType || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ka'));
 function hoFiltered() {
   const words = document.getElementById('hoSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const st = document.getElementById('hoStatusFilter').value, ty = document.getElementById('hoTypeFilter').value;
+  const st = document.getElementById('hoStatusFilter').value, ty = document.getElementById('hoTypeFilter').value, bl = document.getElementById('hoBlockFilter').value;
   const text = h => [hoCode(hoProject, h), h.workType, h.block, h.level, h.title, h.desc, h.createdByName, HO_LABEL[hoStatusOf(h)]].join(' ').toLowerCase();
-  return hoList.filter(h => (!st || hoStatusOf(h) === st) && (!ty || String(h.workType || '').trim() === ty) && words.every(w => text(h).includes(w)))
+  return hoList.filter(h => (!st || hoStatusOf(h) === st) && (!ty || String(h.workType || '').trim() === ty) && (!bl || String(h.block || '').trim() === bl) && words.every(w => text(h).includes(w)))
     .sort((a, b) => hoSortDesc ? (b.seq || 0) - (a.seq || 0) : (a.seq || 0) - (b.seq || 0));
 }
 function renderHandoverList() {
@@ -10896,6 +10897,11 @@ function renderHandoverList() {
   if (sel.dataset.sig !== types.join('|')) {
     sel.innerHTML = '<option value="">ყველა სამუშაო</option>' + types.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
     sel.value = types.includes(keep) ? keep : ''; sel.dataset.sig = types.join('|');
+  }
+  const bsel = document.getElementById('hoBlockFilter'), blocks = [...new Set(hoList.map(h => String(h.block || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ka', { numeric: true })), bkeep = bsel.value;
+  if (bsel.dataset.sig !== blocks.join('|')) {
+    bsel.innerHTML = '<option value="">ყველა ბლოკი</option>' + blocks.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    bsel.value = blocks.includes(bkeep) ? bkeep : ''; bsel.dataset.sig = blocks.join('|');
   }
   const rows = hoFiltered();
   document.getElementById('hoCount').textContent = `სულ საკითხი: ${hoList.length}` + (rows.length !== hoList.length ? ` (ნაჩვენებია: ${rows.length})` : '');
@@ -10917,6 +10923,7 @@ function renderHandoverList() {
 document.getElementById('hoSearch').addEventListener('input', renderHandoverList);
 document.getElementById('hoStatusFilter').addEventListener('change', renderHandoverList);
 document.getElementById('hoTypeFilter').addEventListener('change', renderHandoverList);
+document.getElementById('hoBlockFilter').addEventListener('change', renderHandoverList);
 document.getElementById('hoHeadNumber').addEventListener('click', () => { hoSortDesc = !hoSortDesc; renderHandoverList(); });
 
 // ── the form (open / change an issue) ──
