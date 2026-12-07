@@ -10822,14 +10822,14 @@ document.getElementById('saveNewProj').addEventListener('click', async () => {
 // A contractor attached to the project opens an issue (work type, block, level, title, description, photos); it starts as "current" (blue). The project's site managers, admins and the super-reviewer
 // look at the place, add photos / comments and set the status: confirmed (green) or rejected (red). A rejected issue returns to "current" when the contractor writes a new comment (or adds photos).
 // A confirmed issue is closed. The contractor changes his own issue and his own comments only during the first 24 hours; only an admin / the super-reviewer deletes (an issue or a comment).
-// Data: projects/{pid}/handovers/{id} (+ comments/{cid}); numbering: projects/{pid}/meta/handoverCounter { nextSeq } taken inside a transaction. Number on screen: MZK-მჩ-001.
+// Data: projects/{pid}/handovers/{id} (+ comments/{cid}); numbering: projects/{pid}/meta/handoverCounter { nextSeq } taken inside a transaction. Number on screen: MZK-W-001.
 const HO_LABEL = { current: 'მიმდინარე', confirmed: 'დადასტურებული', rejected: 'უარყოფილი' };
 const HO_EDIT_WINDOW_MS = 24 * 3600 * 1000;
 let hoProjectId = null, hoProject = null, hoList = [], hoSortDesc = true, hoViewId = null, hoComments = [];
 let hoEditing = null, hoStorageId = null, hoPhotos = [], hoOriginalPhotos = [], hoPhotosToDelete = [], hoUploadedThisSession = [], hoUploads = 0, hoSaving = false;
 let hoCPhotos = [], hoCUploads = 0, hoCSending = false;
 const hoStatusOf = h => (h && HO_LABEL[h.status]) ? h.status : 'current';
-const hoCode = (p, h) => [String((p && p.code) || '').trim(), 'მჩ', String(h.seq == null ? '' : h.seq).padStart(3, '0')].filter(Boolean).join('-');
+const hoCode = (p, h) => [String((p && p.code) || '').trim(), 'W', String(h.seq == null ? '' : h.seq).padStart(3, '0')].filter(Boolean).join('-');
 const hoIsContractorOf = p => currentGlobalRole === 'contractor' && !!p && !!currentUser && (p.memberIds || []).includes(currentUser.uid);
 const hoIsSiteManagerOf = p => isSiteManagerOf(p);
 const hoCanCreate = p => isAdminLike() || hoIsContractorOf(p);
@@ -10964,12 +10964,13 @@ window.openHandoverForm = id => {
   document.getElementById('hoLevel').value = hoEditing ? (hoEditing.level || '') : '';
   document.getElementById('hoTitle').value = hoEditing ? (hoEditing.title || '') : '';
   document.getElementById('hoDesc').value = hoEditing ? (hoEditing.desc || '') : '';
-  hoRenderThumbs(); om('hoFormModal');
+  hoRenderThumbs(); cm('hoViewModal'); om('hoFormModal');   // (the reading window is in front of the form in the page: it steps aside; hoViewId stays, so it can come back)
 };
 window.hoFormCancel = () => {
   if (hoSaving) return;
   hoUploadedThisSession.forEach(u => deleteObject(storageRef(storage, u)).catch(() => {}));   // photos uploaded in this session and never saved
   hoUploadedThisSession = []; cm('hoFormModal');
+  if (hoEditing && hoViewId) om('hoViewModal');   // back to the issue that was being read
 };
 const hoFormFiles = async files => {
   for (const f of Array.from(files)) {
@@ -11052,8 +11053,14 @@ function hoRenderView(h) {
       ${fact('გახსნა', `${esc(h.createdByName || '')}<div class="rp-sub">${esc(hoFmt(h.createdAt))}</div>`)}
     </div>
     <div class="detail-section"><div class="detail-label">სტატუსი</div>
-      <div><span class="ho-chip ${st}">${HO_LABEL[st]}</span>${h.statusByName && st !== 'current' ? ` <span class="rp-sub" style="display:inline">${esc(h.statusByName)} · ${esc(hoFmt(h.statusAt))}</span>` : ''}</div>
+      <div><span class="ho-chip ${st}">${HO_LABEL[st]}</span></div>
       ${canSt ? `<div class="ho-status-btns">${['current', 'confirmed', 'rejected'].map(s => `<button type="button" class="${s}${s === st ? ' on' : ''}" onclick="hoSetStatus('${s}')">${s === 'current' ? 'მიმდინარე' : s === 'confirmed' ? '✓ დადასტურება' : '✕ უარყოფა'}</button>`).join('')}</div>` : ''}
+    </div>
+    <div class="detail-section"><div class="detail-label">სტატუსის ისტორია</div>
+      <div style="font-size:12.5px;line-height:1.7">
+        <div>${esc(hoFmt(h.createdAt))} — <span class="ho-chip current">მიმდინარე</span> <span style="color:var(--ink-light)">გახსნა · ${esc(h.createdByName || '')}</span></div>
+        ${(h.statusLog || []).map(e => `<div>${esc(hoFmt(e.at))} — <span class="ho-chip ${HO_LABEL[e.status] ? e.status : 'current'}">${esc(HO_LABEL[e.status] || e.status)}</span> <span style="color:var(--ink-light)">${esc(e.byName || '')}${e.auto ? ' · ახალი კომენტარით' : ''}</span></div>`).join('')}
+      </div>
     </div>
     ${h.desc ? `<div class="detail-section"><div class="detail-label">განმარტება</div><div class="detail-val" style="white-space:pre-wrap">${esc(h.desc)}</div></div>` : ''}
     ${(h.photos || []).length ? `<div class="detail-section"><div class="detail-label">სურათები</div>${hoPhotosHtml(h.photos, 'issue')}</div>` : ''}
@@ -11086,11 +11093,13 @@ function hoCommentHtml(h, c) {
       ${hoPhotosHtml(c.photos, 'comment', c.id)}
     </div></div>`;
 }
+// the history of the status: every change is written down with who made it and when (the time is the person's clock: a server time cannot be put inside a list)
+const hoLogEntry = (status, auto) => ({ status, by: currentUser.uid, byName: currentUserName, at: Timestamp.now(), auto: !!auto });
 window.hoSetStatus = async s => {
   const h = hoList.find(x => x.id === hoViewId); if (!h || !hoCanSetStatus(hoProject) || hoStatusOf(h) === s) return;
   if (s === 'confirmed' && !confirm('საკითხი დადასტურდება და დაიხურება: კონტრაქტორი მასში ვეღარაფერს დაამატებს. გაგრძელება?')) return;
   try {
-    await updateDoc(doc(db, 'projects', hoProjectId, 'handovers', h.id), { status: s, statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName });
+    await updateDoc(doc(db, 'projects', hoProjectId, 'handovers', h.id), { status: s, statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry(s, false)] });
     await loadHandovers(); await openHandoverView(h.id);
     showToast('სტატუსი: ' + HO_LABEL[s]);
   } catch (e) { alert('სტატუსის შეცვლა ვერ მოხერხდა: ' + e.message); }
@@ -11120,7 +11129,7 @@ window.hoSendComment = async () => {
     const role = currentGlobalRole === 'contractor' ? 'კონტრაქტორი' : (hoIsSiteManagerOf(hoProject) ? 'საიტ მენეჯერი' : (isAdminLike() ? 'ადმინი' : ''));
     await addDoc(collection(db, 'projects', hoProjectId, 'handovers', h.id, 'comments'), { text, photos: hoCPhotos, authorId: currentUser.uid, authorName: currentUserName, authorRole: role, createdAt: serverTimestamp() });
     const upd = { commentCount: increment(1), lastCommentAt: serverTimestamp() };
-    if (hoIsContractorOf(hoProject) && hoStatusOf(h) === 'rejected') Object.assign(upd, { status: 'current', statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName });   // a new comment of the contractor: the issue is "current" again
+    if (hoIsContractorOf(hoProject) && hoStatusOf(h) === 'rejected') Object.assign(upd, { status: 'current', statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry('current', true)] });   // a new comment of the contractor: the issue is "current" again
     await updateDoc(doc(db, 'projects', hoProjectId, 'handovers', h.id), upd);
     hoCPhotos = [];
     await loadHandovers(); await openHandoverView(h.id);
