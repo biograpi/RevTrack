@@ -240,7 +240,13 @@ select.fsel{border:1px solid var(--rule);border-radius:var(--r);padding:7px 9px;
 .dm-only-tag{font-size:10px;opacity:.55;vertical-align:middle}
 .issue-num-cell{font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:500;color:var(--ink)}
 .issue-row.sub-issue .issue-num-cell{padding-left:16px;color:var(--ink-light)}
-.issue-row.is-new-row{box-shadow:inset 0 0 0 2px var(--primary)}   /* a new issue (not opened yet): a wine frame along the whole row */
+/* a new issue (not opened yet): the whole row in the same colour as an opened one, but TWICE as strong: pink (open), orange (in work), green (closed); its number is bold and wine-coloured */
+.issue-row.is-new-row{background:#e7bebb}
+.issue-row.is-new-row:hover{background:#e0b0ac}
+.issue-row.is-new-row.active{background:#ffd3b3}
+.issue-row.is-new-row.active:hover{background:#f7c6a2}
+.issue-row.is-new-row.closed{background:#b9e3c9}
+.issue-row.is-new-row.closed:hover{background:#a9d9bb}
 .issue-num-cell.is-new{font-weight:800;color:var(--primary)}   /* a new issue (not opened yet): its number is bold and wine-coloured */
 .issue-row.sub-issue .issue-title-cell{padding-left:16px}
 .issue-title-cell{font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -355,6 +361,27 @@ select.fsel{border:1px solid var(--rule);border-radius:var(--r);padding:7px 9px;
 .btn-add-link:hover{background:var(--accent);color:white}
 .modal-footer{padding:13px 20px;border-top:1px solid var(--rule);display:flex;justify-content:flex-end;gap:10px}
 /* weekly site reports: the list screen (same look as the issue list) */
+/* ── HANDOVER OF COMPLETED WORKS: the list and the status colours (current = blue, confirmed = green, rejected = red) ── */
+.ho-grid-row{display:grid;grid-template-columns:130px 160px 80px 90px minmax(140px,1fr) 130px 150px 46px;align-items:center;gap:10px;padding:0 8px;min-height:44px}
+.ho-grid-row>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ho-scroll .issue-header-row,.ho-scroll #hoTbody{min-width:900px}
+.issue-row.ho-current{background:#e4f1fb}.issue-row.ho-current:hover{background:#d3e8f7}
+.issue-row.ho-confirmed{background:var(--ok-lo)}.issue-row.ho-confirmed:hover{background:#c9edd6}
+.issue-row.ho-rejected{background:#fde4e4}.issue-row.ho-rejected:hover{background:#fbd0d0}
+.ho-chip{display:inline-block;font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:20px;white-space:nowrap}
+.ho-chip.current{background:#bfdcf3;color:#1d5f94}
+.ho-chip.confirmed{background:#bfe9cf;color:#157a3a}
+.ho-chip.rejected{background:#f6bcbc;color:#b42323}
+.ho-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 16px;margin-bottom:14px}
+.ho-status-btns{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
+.ho-status-btns button{border:1.5px solid var(--rule);background:var(--white);border-radius:var(--r);padding:7px 12px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.ho-status-btns button.current{border-color:#2b7bb9;color:#1d5f94}.ho-status-btns button.current.on{background:#2b7bb9;color:#fff}
+.ho-status-btns button.confirmed{border-color:#16a34a;color:#157a3a}.ho-status-btns button.confirmed.on{background:#16a34a;color:#fff}
+.ho-status-btns button.rejected{border-color:#d33a3a;color:#b42323}.ho-status-btns button.rejected.on{background:#d33a3a;color:#fff}
+.ho-photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.ho-photos img{width:96px;height:96px;object-fit:cover;border-radius:var(--r);border:1px solid var(--rule);cursor:zoom-in;display:block}
+.ho-comments{max-height:none!important;overflow:visible!important}
+.ho-cedit textarea{width:100%;border:1px solid var(--rule);border-radius:var(--r);padding:8px 10px;font-family:inherit;font-size:13px;min-height:60px}
 .report-grid-row{display:grid;grid-template-columns:150px 130px 100px minmax(140px,1fr) 190px;align-items:center;gap:10px;padding:0 8px;min-height:44px}
 .report-grid-row>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .reports-scroll{overflow-x:auto}
@@ -1035,6 +1062,96 @@ body.has-footer .site-footer{display:flex}
     <div class="activity-chart-legend" id="workChartLegend"></div>
   </div>
 </div>
+</div>
+
+<!-- ══ HANDOVER OF COMPLETED WORKS ("შესრულებული სამუშაოების ჩაბარება"): the list screen ══ -->
+<div id="handoverScreen" style="display:none">
+<header>
+  <div class="header-left">
+    <span class="header-logo" id="btnHoBackLogo"><svg class="hdr-spiral" aria-hidden="true"><use href="#spiralIcon" width="100%" height="100%"/></svg><span>RevTrack <span class="app-version" style="opacity:.6;font-weight:400">1.0</span></span></span><button type="button" class="btn-hdr hdr-home" title="მთავარ გვერდზე" aria-label="მთავარ გვერდზე" onclick="goHome()"><svg viewBox="109.959 26.162 14.598 11.614" aria-hidden="true" focusable="false"><path fill-rule="nonzero" d="M 122.398438 34.367188 L 122.398438 31.457031 L 120.730469 31.457031 L 120.730469 28.554688 L 118.792969 28.554688 L 118.792969 26.261719 L 115.734375 26.261719 L 115.734375 28.554688 L 113.792969 28.554688 C 113.792969 29.496094 113.90625 30.519531 113.769531 31.441406 C 113.242188 31.507812 112.667969 31.457031 112.128906 31.453125 C 112.121094 32.355469 112.117188 33.257812 112.117188 34.164062 C 112.117188 34.230469 110.066406 34.300781 110.066406 34.367188 C 110.066406 35.375 110.058594 36.382812 110.070312 37.386719 C 110.203125 37.675781 113.980469 37.394531 114.339844 37.394531 C 116.539062 37.394531 118.742188 37.390625 120.945312 37.386719 C 121.523438 37.386719 124.457031 37.386719 124.457031 37.386719 C 124.457031 36.378906 124.457031 35.375 124.457031 34.367188 Z M 122.398438 34.367188"/></svg></button>
+    <span class="header-sep">/</span>
+    <span class="project-name-hdr" id="hoHdrProject">პროექტი</span>
+    <button class="btn-hdr" id="btnHoBack" style="margin-left:10px">← უკან დაბრუნება</button>
+  </div>
+  <div class="header-right">
+    <span class="user-chip">
+      <span id="hoHdrUser"></span>
+      <span class="role-badge" id="hoHdrRole"></span>
+    </span>
+    <button class="btn-hdr" type="button" data-lang-toggle data-no-i18n>English</button>
+    <button class="btn-hdr" id="btnHoLogout">გამოსვლა</button>
+  </div>
+</header>
+<div class="toolbar">
+  <div class="filter-group">
+    <input type="search" class="search-box" id="hoSearch" placeholder="🔍  ძებნა" autocomplete="off">
+    <select class="fsel" id="hoStatusFilter">
+      <option value="">ყველა სტატუსი</option>
+      <option value="current">მიმდინარე</option>
+      <option value="confirmed">დადასტურებული</option>
+      <option value="rejected">უარყოფილი</option>
+    </select>
+    <select class="fsel" id="hoTypeFilter"><option value="">ყველა სამუშაო</option></select>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <button class="btn-primary" id="btnNewHandover" style="display:none" onclick="openHandoverForm(null)">+ ახალი საკითხი</button>
+    <div class="stats-row"><span class="stat-chip closed" id="hoCount">0</span></div>
+  </div>
+</div>
+<div class="issues-wrap">
+  <div id="hoHint" style="font-size:12px;color:var(--ink-light);padding:10px 4px 0"></div>
+  <div class="reports-scroll ho-scroll">
+    <div class="issue-header-row ho-grid-row">
+      <div data-col="number" id="hoHeadNumber">#</div>
+      <div>სამუშაოს ტიპი</div>
+      <div>ბლოკი</div>
+      <div>ნიშნული</div>
+      <div>სათაური</div>
+      <div>სტატუსი</div>
+      <div>გახსნა</div>
+      <div>💬</div>
+    </div>
+    <div id="hoTbody"></div>
+  </div>
+</div>
+</div>
+
+<!-- Handover: the form of an issue (a contractor opens it) -->
+<div class="modal-overlay" id="hoFormModal">
+  <div class="modal" style="max-width:640px">
+    <div class="modal-header"><h2 id="hoFormTitle">ახალი საკითხი</h2><button class="modal-close" onclick="hoFormCancel()">✕</button></div>
+    <div class="modal-body">
+      <div class="field"><label>სამუშაოს ტიპი *</label><input id="hoType" list="hoTypeList" maxlength="100" autocomplete="off" placeholder="მაგ. მონოლითური რკინაბეტონი"><datalist id="hoTypeList"></datalist></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="field"><label>ბლოკი</label><input id="hoBlock" maxlength="40" autocomplete="off" placeholder="არასავალდებულო"></div>
+        <div class="field"><label>ნიშნული *</label><input id="hoLevel" maxlength="12" autocomplete="off" placeholder="-9.0 ან +0.34" inputmode="text"></div>
+      </div>
+      <div class="field"><label>სათაური *</label><input id="hoTitle" maxlength="200" autocomplete="off"></div>
+      <div class="field"><label>განმარტება</label><textarea id="hoDesc" maxlength="4000"></textarea></div>
+      <div class="field"><label>სურათები</label>
+        <div class="photo-drop-zone" id="hoDropZone" tabindex="0">📷 დააჭირე სურათების ასარჩევად ან ჩააგდე აქ</div>
+        <input type="file" id="hoFileInput" accept="image/*" multiple style="display:none">
+        <div class="photo-thumbs" id="hoThumbs"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="hoFormCancel()">გაუქმება</button>
+      <button class="btn-primary" id="hoFormSave">შენახვა</button>
+    </div>
+  </div>
+</div>
+
+<!-- Handover: reading one issue, its status, its comments -->
+<div class="modal-overlay" id="hoViewModal">
+  <div class="modal" style="max-width:760px">
+    <div class="modal-header"><h2 id="hoViewTitle"></h2><button class="modal-close" onclick="hoViewClose()">✕</button></div>
+    <div class="modal-body" id="hoViewBody"></div>
+    <div class="modal-footer">
+      <button class="btn-secondary" id="btnHoViewEdit" style="display:none">✎ რედაქტირება</button>
+      <button class="btn-secondary" id="btnHoViewDelete" style="display:none;color:var(--warn)">🗑 წაშლა</button>
+      <button class="btn-secondary" onclick="hoViewClose()">დახურვა</button>
+    </div>
+  </div>
 </div>
 
 <!-- Weekly site reports: reading one report -->
@@ -2555,7 +2672,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail, sendEmailVerification }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
-  onSnapshot, orderBy, query, serverTimestamp, increment, where, getCountFromServer, Timestamp }
+  onSnapshot, orderBy, query, serverTimestamp, increment, where, getCountFromServer, Timestamp, runTransaction }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js";
@@ -3114,6 +3231,7 @@ function showAuth() {
   document.getElementById('projectsScreen').style.display = 'none';
   document.getElementById('appScreen').style.display = 'none';
   document.getElementById('reportsScreen').style.display = 'none';
+  document.getElementById('handoverScreen').style.display = 'none';
 }
 
 // ── SHOW PROJECTS ──
@@ -5043,6 +5161,7 @@ async function showProjects() {
   document.getElementById('authScreen').style.display = 'none';
   document.getElementById('appScreen').style.display = 'none';
   document.getElementById('reportsScreen').style.display = 'none';
+  document.getElementById('handoverScreen').style.display = 'none';
   document.getElementById('projectsScreen').style.display = 'block';
   renderHeaderUser('projScreenUser');
   document.getElementById('btnGlobalUsers').style.display = isAdminLike() ? 'flex' : 'none';
@@ -6208,6 +6327,14 @@ window.showProjectSections = async function(pid) {
         <div class="project-card-creator">${canWriteQualityReportsOn(p) ? 'შენ წერ ოქმებს' : 'დათვალიერება'}</div>
       </div>
     </div>` : ''}
+    <div class="project-card project-card-filled" ${cardStyle} onclick="openHandovers('${pid}')">
+      <div class="project-card-count" id="pcount-handover"></div>
+      <div class="project-card-body">
+        <div class="project-card-name">შესრულებული სამუშაოების ჩაბარება</div>
+        <div class="project-card-creator">კონტრაქტორი ხსნის, საიტ მენეჯერი ადასტურებს</div>
+        <div class="project-card-creator">${projectSiteManagers(p).length > 1 ? 'საიტ მენეჯერები' : 'საიტ მენეჯერი'}: ${projectSiteManagers(p).length ? esc(projectSiteManagers(p).join(', ')) : '—'}</div>
+      </div>
+    </div>
     ${canReadDevelopment() ? `<div class="project-card project-card-filled" ${cardStyle} onclick="openDevelopment('${pid}')">
       <div class="project-card-body">
         <div class="project-card-name">პროექტის განვითარება</div>
@@ -6233,6 +6360,7 @@ window.showProjectSections = async function(pid) {
       .catch(() => { setN('pcount-reports', '0'); setN('pcount-quality', '0'); });
   }
 
+  getCountFromServer(collection(db,'projects',pid,'handovers')).then(sn => { const el = document.getElementById('pcount-handover'); if (el) el.textContent = sn.data().count; }).catch(() => { const el = document.getElementById('pcount-handover'); if (el) el.textContent = '0'; });
   ['review','internal','interior','mep'].forEach(async sec => {
     const el = document.getElementById(`pcount-${sec}`);
     if (!el) return;
@@ -7751,6 +7879,7 @@ async function openProject(pid, section) {
   document.getElementById('authScreen').style.display = 'none';
   document.getElementById('projectsScreen').style.display = 'none';
   document.getElementById('reportsScreen').style.display = 'none';
+  document.getElementById('handoverScreen').style.display = 'none';
   document.getElementById('appScreen').style.display = 'block';
   document.getElementById('hdrProjectName').textContent = (currentProjectData.name||'პროექტი') + ' — ' + SECTION_LABEL[currentSection];
   document.getElementById('hdrRoleBadge').textContent = roleLabel;
@@ -10687,6 +10816,348 @@ document.getElementById('saveNewProj').addEventListener('click', async () => {
   btn.disabled=false;
 });
 
+
+// ══ THE CARD "შესრულებული სამუშაოების ჩაბარება" (handover of completed works) ══
+// A contractor attached to the project opens an issue (work type, block, level, title, description, photos); it starts as "current" (blue). The project's site managers, admins and the super-reviewer
+// look at the place, add photos / comments and set the status: confirmed (green) or rejected (red). A rejected issue returns to "current" when the contractor writes a new comment (or adds photos).
+// A confirmed issue is closed. The contractor changes his own issue and his own comments only during the first 24 hours; only an admin / the super-reviewer deletes (an issue or a comment).
+// Data: projects/{pid}/handovers/{id} (+ comments/{cid}); numbering: projects/{pid}/meta/handoverCounter { nextSeq } taken inside a transaction. Number on screen: MZK-მჩ-001.
+const HO_LABEL = { current: 'მიმდინარე', confirmed: 'დადასტურებული', rejected: 'უარყოფილი' };
+const HO_EDIT_WINDOW_MS = 24 * 3600 * 1000;
+let hoProjectId = null, hoProject = null, hoList = [], hoSortDesc = true, hoViewId = null, hoComments = [];
+let hoEditing = null, hoStorageId = null, hoPhotos = [], hoOriginalPhotos = [], hoPhotosToDelete = [], hoUploadedThisSession = [], hoUploads = 0, hoSaving = false;
+let hoCPhotos = [], hoCUploads = 0, hoCSending = false;
+const hoStatusOf = h => (h && HO_LABEL[h.status]) ? h.status : 'current';
+const hoCode = (p, h) => [String((p && p.code) || '').trim(), 'მჩ', String(h.seq == null ? '' : h.seq).padStart(3, '0')].filter(Boolean).join('-');
+const hoIsContractorOf = p => currentGlobalRole === 'contractor' && !!p && !!currentUser && (p.memberIds || []).includes(currentUser.uid);
+const hoIsSiteManagerOf = p => isSiteManagerOf(p);
+const hoCanCreate = p => isAdminLike() || hoIsContractorOf(p);
+const hoCanSetStatus = p => isAdminLike() || hoIsSiteManagerOf(p);
+const hoWithin = o => !(o && o.createdAt && o.createdAt.toDate) || (Date.now() - o.createdAt.toDate().getTime() <= HO_EDIT_WINDOW_MS);   // no time yet (just created) counts as new
+const hoCanComment = (p, h) => isAdminLike() || hoIsSiteManagerOf(p) || (hoIsContractorOf(p) && hoStatusOf(h) !== 'confirmed');
+const hoCanEdit = (p, h) => isAdminLike() || (hoIsContractorOf(p) && h.createdBy === currentUser?.uid && hoStatusOf(h) !== 'confirmed' && hoWithin(h));
+const hoCanEditComment = (p, h, c) => isAdminLike() || (c.authorId === currentUser?.uid && hoCanComment(p, h) && hoWithin(c));
+const hoFmt = ts => { if (!ts || !ts.toDate) return ''; const d = ts.toDate(); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const hoFmtDay = ts => hoFmt(ts).slice(0, 10);
+// the level as it is written: -9.0, +0.34, 12 (a comma is taken as a point); null when it is not a number
+function hoCleanLevel(v) {
+  const s = String(v || '').trim().replace(',', '.').replace(/\s+/g, '');
+  return /^[+-]?\d+(\.\d+)?$/.test(s) ? s : null;
+}
+
+window.openHandovers = async pid => {
+  hoProjectId = pid; hoList = []; hoProject = null; hoViewId = null;
+  document.getElementById('hoSearch').value = ''; document.getElementById('hoStatusFilter').value = '';
+  document.getElementById('hoTypeFilter').innerHTML = '<option value="">ყველა სამუშაო</option>';
+  document.getElementById('btnNewHandover').style.display = 'none';
+  document.getElementById('hoHint').textContent = ''; document.getElementById('hoCount').textContent = '';
+  document.getElementById('hoTbody').textContent = 'იტვირთება...';
+  const badge = document.getElementById('hoHdrRole'); badge.textContent = roleL[currentGlobalRole] || currentGlobalRole; badge.className = 'role-badge role-' + currentGlobalRole;
+  renderHeaderUser('hoHdrUser', 'hoHdrRole');
+  document.getElementById('projectsScreen').style.display = 'none';
+  document.getElementById('handoverScreen').style.display = 'block';
+  window.scrollTo(0, 0);
+  try {
+    const pd = await getDoc(doc(db, 'projects', pid));
+    hoProject = pd.exists() ? { id: pid, ...pd.data() } : { id: pid };
+    document.getElementById('hoHdrProject').textContent = (hoProject.name || 'პროექტი') + ' — შესრულებული სამუშაოების ჩაბარება';
+    const may = hoCanCreate(hoProject);
+    document.getElementById('btnNewHandover').style.display = may ? '' : 'none';
+    document.getElementById('hoHint').textContent = may ? '' : 'საკითხს ხსნის ამ პროექტზე მიბმული კონტრაქტორი. სტატუსს ცვლის საიტ მენეჯერი.';
+    await loadHandovers();
+  } catch (e) { document.getElementById('hoTbody').textContent = 'შეცდომა: ' + e.message; }
+};
+function goBackFromHandovers() {
+  const pid = hoProjectId;
+  hoProjectId = null;
+  document.getElementById('handoverScreen').style.display = 'none';
+  document.getElementById('projectsScreen').style.display = 'block';
+  showProjectSections(pid);
+}
+document.getElementById('btnHoBack').addEventListener('click', goBackFromHandovers);
+document.getElementById('btnHoBackLogo').addEventListener('click', goBackFromHandovers);
+document.getElementById('btnHoLogout').addEventListener('click', () => signOut(auth));
+async function loadHandovers() {
+  const snap = await getDocs(query(collection(db, 'projects', hoProjectId, 'handovers'), orderBy('seq', 'desc')));
+  hoList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  renderHandoverList();
+}
+// the work types written so far in this project: the choices of the form and of the filter
+const hoKnownTypes = () => [...new Set(hoList.map(h => String(h.workType || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ka'));
+function hoFiltered() {
+  const words = document.getElementById('hoSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const st = document.getElementById('hoStatusFilter').value, ty = document.getElementById('hoTypeFilter').value;
+  const text = h => [hoCode(hoProject, h), h.workType, h.block, h.level, h.title, h.desc, h.createdByName, HO_LABEL[hoStatusOf(h)]].join(' ').toLowerCase();
+  return hoList.filter(h => (!st || hoStatusOf(h) === st) && (!ty || String(h.workType || '').trim() === ty) && words.every(w => text(h).includes(w)))
+    .sort((a, b) => hoSortDesc ? (b.seq || 0) - (a.seq || 0) : (a.seq || 0) - (b.seq || 0));
+}
+function renderHandoverList() {
+  const sel = document.getElementById('hoTypeFilter'), types = hoKnownTypes(), keep = sel.value;
+  if (sel.dataset.sig !== types.join('|')) {
+    sel.innerHTML = '<option value="">ყველა სამუშაო</option>' + types.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    sel.value = types.includes(keep) ? keep : ''; sel.dataset.sig = types.join('|');
+  }
+  const rows = hoFiltered();
+  document.getElementById('hoCount').textContent = `სულ საკითხი: ${hoList.length}` + (rows.length !== hoList.length ? ` (ნაჩვენებია: ${rows.length})` : '');
+  const head = document.getElementById('hoHeadNumber'); head.classList.toggle('sort-desc', hoSortDesc); head.classList.toggle('sort-asc', !hoSortDesc);
+  document.getElementById('hoTbody').innerHTML = rows.length ? rows.map(h => {
+    const st = hoStatusOf(h);
+    return `<div class="issue-row ho-grid-row ho-${st}" onclick="openHandoverView('${h.id}')">
+      <div class="issue-num-cell">${esc(hoCode(hoProject, h))}</div>
+      <div class="issue-title-cell" title="${esc(h.workType)}">${esc(h.workType)}</div>
+      <div>${esc(h.block || '—')}</div>
+      <div style="font-family:'JetBrains Mono',monospace">${esc(h.level)}</div>
+      <div class="issue-title-cell" title="${esc(h.title)}">${esc(h.title)}</div>
+      <div><span class="ho-chip ${st}">${HO_LABEL[st]}</span></div>
+      <div><div class="issue-title-cell" style="font-size:12px">${esc(h.createdByName || '')}</div><div class="rp-sub">${esc(hoFmtDay(h.createdAt))}</div></div>
+      <div style="font-size:12px;color:var(--ink-light)">${h.commentCount ? h.commentCount : ''}</div>
+    </div>`;
+  }).join('') : `<div style="padding:20px;color:var(--ink-light);font-size:13px">${hoList.length ? 'ძებნით არაფერი მოიძებნა' : 'საკითხი ჯერ არ არის'}</div>`;
+}
+document.getElementById('hoSearch').addEventListener('input', renderHandoverList);
+document.getElementById('hoStatusFilter').addEventListener('change', renderHandoverList);
+document.getElementById('hoTypeFilter').addEventListener('change', renderHandoverList);
+document.getElementById('hoHeadNumber').addEventListener('click', () => { hoSortDesc = !hoSortDesc; renderHandoverList(); });
+
+// ── the form (open / change an issue) ──
+function hoRenderThumbs() {
+  const c = document.getElementById('hoThumbs');
+  c.innerHTML = hoPhotos.map((url, i) => `<div class="photo-thumb"><img src="${esc(url)}" onclick="hoOpenFormPhoto(${i})"><button type="button" class="photo-rm" data-i="${i}">✕</button></div>`).join('');
+  c.querySelectorAll('.photo-rm').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const url = hoPhotos[+b.dataset.i];
+    hoPhotos.splice(+b.dataset.i, 1); hoRenderThumbs();
+    if (hoOriginalPhotos.includes(url)) hoPhotosToDelete.push(url);   // a saved photo: the file goes only when the change is saved
+    else { hoUploadedThisSession = hoUploadedThisSession.filter(u => u !== url); deleteObject(storageRef(storage, url)).catch(() => {}); }
+  }));
+}
+async function hoUploadFile(file, path, target, thumbsId, counter) {   // compresses and uploads one image; returns its URL (or null)
+  if (!file || !file.type || !file.type.startsWith('image/')) return null;
+  const c = document.getElementById(thumbsId), sp = document.createElement('div');
+  sp.className = 'photo-thumb uploading'; sp.innerHTML = '<div class="photo-spin"><span class="spinner-dark"></span></div>'; if (c) c.appendChild(sp);
+  counter(1);
+  try {
+    const blob = await compressImage(file);
+    const ref = storageRef(storage, `${path}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`);
+    await uploadBytes(ref, blob, { contentType: 'image/jpeg' });
+    return await getDownloadURL(ref);
+  } catch (e) { alert(uploadErrorText(e)); return null; }
+  finally { sp.remove(); counter(-1); }
+}
+window.openHandoverForm = id => {
+  if (!hoCanCreate(hoProject) && !id) { showToast('საკითხის გახსნა შეუძლია მხოლოდ ამ პროექტზე მიბმულ კონტრაქტორს'); return; }
+  hoEditing = id ? hoList.find(h => h.id === id) : null;
+  if (id && (!hoEditing || !hoCanEdit(hoProject, hoEditing))) { showToast('საკითხის შეცვლა შეუძლებელია'); return; }
+  hoStorageId = hoEditing ? hoEditing.id : doc(collection(db, 'projects', hoProjectId, 'handovers')).id;   // the id is chosen first: the photos are saved under it
+  hoPhotos = hoEditing ? [...(hoEditing.photos || [])] : []; hoOriginalPhotos = [...hoPhotos]; hoPhotosToDelete = []; hoUploadedThisSession = [];
+  document.getElementById('hoFormTitle').textContent = hoEditing ? 'საკითხის რედაქტირება — ' + hoCode(hoProject, hoEditing) : 'ახალი საკითხი';
+  document.getElementById('hoTypeList').innerHTML = hoKnownTypes().map(t => `<option value="${esc(t)}"></option>`).join('');
+  document.getElementById('hoType').value = hoEditing ? (hoEditing.workType || '') : '';
+  document.getElementById('hoBlock').value = hoEditing ? (hoEditing.block || '') : '';
+  document.getElementById('hoLevel').value = hoEditing ? (hoEditing.level || '') : '';
+  document.getElementById('hoTitle').value = hoEditing ? (hoEditing.title || '') : '';
+  document.getElementById('hoDesc').value = hoEditing ? (hoEditing.desc || '') : '';
+  hoRenderThumbs(); om('hoFormModal');
+};
+window.hoFormCancel = () => {
+  if (hoSaving) return;
+  hoUploadedThisSession.forEach(u => deleteObject(storageRef(storage, u)).catch(() => {}));   // photos uploaded in this session and never saved
+  hoUploadedThisSession = []; cm('hoFormModal');
+};
+const hoFormFiles = async files => {
+  for (const f of Array.from(files)) {
+    const url = await hoUploadFile(f, `projects/${hoProjectId}/handovers/${hoStorageId}`, hoPhotos, 'hoThumbs', n => { hoUploads += n; });
+    if (url) { hoPhotos.push(url); hoUploadedThisSession.push(url); hoRenderThumbs(); }
+  }
+};
+(() => {
+  const z = document.getElementById('hoDropZone'), inp = document.getElementById('hoFileInput');
+  z.addEventListener('click', () => inp.click());
+  inp.addEventListener('change', () => { hoFormFiles(inp.files); inp.value = ''; });
+  z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('dragover'); });
+  z.addEventListener('dragleave', () => z.classList.remove('dragover'));
+  z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('dragover'); hoFormFiles(e.dataTransfer.files); });
+})();
+document.getElementById('hoFormSave').addEventListener('click', async () => {
+  if (hoSaving) return;
+  if (hoUploads > 0) { alert('სურათები ჯერ იტვირთება, დაელოდე'); return; }
+  const workType = document.getElementById('hoType').value.trim(), block = document.getElementById('hoBlock').value.trim();
+  const level = hoCleanLevel(document.getElementById('hoLevel').value), title = document.getElementById('hoTitle').value.trim(), desc = document.getElementById('hoDesc').value.trim();
+  if (!workType) { alert('სამუშაოს ტიპი სავალდებულოა'); return; }
+  if (level === null) { alert('ნიშნული სავალდებულოა და უნდა იყოს რიცხვი, მაგ. -9.0 ან +0.34'); return; }
+  if (!title) { alert('სათაური სავალდებულოა'); return; }
+  const btn = document.getElementById('hoFormSave'); hoSaving = true; btn.disabled = true;
+  try {
+    if (hoEditing) {
+      await updateDoc(doc(db, 'projects', hoProjectId, 'handovers', hoEditing.id), { workType, block, level, title, desc, photos: hoPhotos, updatedAt: serverTimestamp(), editedAt: serverTimestamp() });
+      hoPhotosToDelete.forEach(u => deleteObject(storageRef(storage, u)).catch(() => {}));
+    } else {
+      if (!String((hoProject && hoProject.code) || '').trim()) { alert('ამ პროექტს აბრევიატურა (კოდი) არ აქვს. ჯერ ადმინმა უნდა შეავსოს პროექტის მართვაში.'); return; }
+      const counterRef = doc(db, 'projects', hoProjectId, 'meta', 'handoverCounter'), ref = doc(db, 'projects', hoProjectId, 'handovers', hoStorageId);
+      await runTransaction(db, async tx => {   // the number is taken and used in one step: two people never get the same one
+        const c = await tx.get(counterRef);
+        const seq = c.exists() && Number.isInteger(c.data().nextSeq) && c.data().nextSeq >= 1 ? c.data().nextSeq : 1;
+        tx.set(counterRef, { nextSeq: seq + 1 });
+        tx.set(ref, { seq, workType, block, level, title, desc, photos: hoPhotos, status: 'current', commentCount: 0, createdBy: currentUser.uid, createdByName: currentUserName, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      });
+    }
+    hoUploadedThisSession = []; cm('hoFormModal');
+    showToast(hoEditing ? 'საკითხი შეიცვალა' : 'საკითხი გაიხსნა');
+    const keepId = hoEditing ? hoEditing.id : null;
+    await loadHandovers();
+    if (keepId && hoViewId === keepId) openHandoverView(keepId);
+  } catch (e) { alert('შენახვა ვერ მოხერხდა: ' + e.message); }
+  finally { hoSaving = false; btn.disabled = false; }
+});
+
+// ── reading one issue: the facts, the photos, the status, the comments ──
+const hoPhotosHtml = (arr, kind, cid) => (arr && arr.length) ? `<div class="ho-photos">${arr.map((u, i) => `<img src="${esc(u)}" loading="lazy" onclick="hoOpenPhoto('${kind}','${cid || ''}',${i})">`).join('')}</div>` : '';
+window.hoOpenFormPhoto = i => openLightbox(hoPhotos, i);
+window.hoOpenCPhoto = i => openLightbox(hoCPhotos, i);
+window.hoOpenPhoto = (kind, cid, i) => {
+  const h = hoList.find(x => x.id === hoViewId); if (!h) return;
+  const arr = kind === 'issue' ? (h.photos || []) : ((hoComments.find(c => c.id === cid) || {}).photos || []);
+  openLightbox(arr, i);
+};
+window.openHandoverView = async id => {
+  const h = hoList.find(x => x.id === id); if (!h) return;
+  hoViewId = id; hoComments = []; hoCPhotos = [];
+  hoRenderView(h); om('hoViewModal');
+  try {
+    const snap = await getDocs(query(collection(db, 'projects', hoProjectId, 'handovers', id, 'comments'), orderBy('createdAt', 'asc')));
+    if (hoViewId !== id) return;
+    hoComments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (e) { console.warn('comments', e); }
+  hoRenderView(hoList.find(x => x.id === id) || h);
+};
+window.hoViewClose = () => {
+  hoCPhotos.forEach(u => deleteObject(storageRef(storage, u)).catch(() => {}));   // photos added to a comment that was never sent
+  hoCPhotos = []; hoViewId = null; cm('hoViewModal');
+};
+function hoRenderView(h) {
+  const st = hoStatusOf(h), p = hoProject, canSt = hoCanSetStatus(p);
+  document.getElementById('hoViewTitle').textContent = hoCode(p, h) + ' — ' + (h.title || '');
+  const keepText = (document.getElementById('hoNewComment') || {}).value || '';
+  const fact = (l, v) => `<div class="detail-section" style="margin:0"><div class="detail-label">${l}</div><div class="detail-val">${v}</div></div>`;
+  document.getElementById('hoViewBody').innerHTML = `
+    <div class="ho-facts">
+      ${fact('სამუშაოს ტიპი', esc(h.workType || '—'))}${fact('ბლოკი', esc(h.block || '—'))}${fact('ნიშნული', `<span style="font-family:'JetBrains Mono',monospace;font-weight:600">${esc(h.level || '—')}</span>`)}
+      ${fact('გახსნა', `${esc(h.createdByName || '')}<div class="rp-sub">${esc(hoFmt(h.createdAt))}</div>`)}
+    </div>
+    <div class="detail-section"><div class="detail-label">სტატუსი</div>
+      <div><span class="ho-chip ${st}">${HO_LABEL[st]}</span>${h.statusByName && st !== 'current' ? ` <span class="rp-sub" style="display:inline">${esc(h.statusByName)} · ${esc(hoFmt(h.statusAt))}</span>` : ''}</div>
+      ${canSt ? `<div class="ho-status-btns">${['current', 'confirmed', 'rejected'].map(s => `<button type="button" class="${s}${s === st ? ' on' : ''}" onclick="hoSetStatus('${s}')">${s === 'current' ? 'მიმდინარე' : s === 'confirmed' ? '✓ დადასტურება' : '✕ უარყოფა'}</button>`).join('')}</div>` : ''}
+    </div>
+    ${h.desc ? `<div class="detail-section"><div class="detail-label">განმარტება</div><div class="detail-val" style="white-space:pre-wrap">${esc(h.desc)}</div></div>` : ''}
+    ${(h.photos || []).length ? `<div class="detail-section"><div class="detail-label">სურათები</div>${hoPhotosHtml(h.photos, 'issue')}</div>` : ''}
+    <div class="comments-section">
+      <div class="detail-label">კომენტარები${hoComments.length ? ' (' + hoComments.length + ')' : ''}</div>
+      <div class="ho-comments" id="hoCommentsList">${hoComments.length ? hoComments.map(c => hoCommentHtml(h, c)).join('') : '<div style="font-size:12.5px;color:var(--ink-light)">კომენტარი ჯერ არ არის</div>'}</div>
+      ${hoCanComment(p, h) ? `<div class="comment-input-row" style="flex-wrap:wrap">
+          <textarea id="hoNewComment" placeholder="${hoIsContractorOf(p) && st === 'rejected' ? 'საკითხი უარყოფილია: დაწერე კომენტარი ან დაამატე ახალი სურათები' : 'კომენტარი...'}" maxlength="2000">${esc(keepText)}</textarea>
+          <button class="btn-secondary" type="button" onclick="document.getElementById('hoCFile').click()">📷</button>
+          <button class="btn-primary" type="button" id="hoCSend" onclick="hoSendComment()">გაგზავნა</button>
+          <input type="file" id="hoCFile" accept="image/*" multiple style="display:none" onchange="hoCommentFiles(this.files); this.value=''">
+        </div>
+        <div class="photo-thumbs" id="hoCThumbs"></div>` : `<div style="font-size:12px;color:var(--ink-light);margin-top:8px">${st === 'confirmed' ? 'საკითხი დადასტურებულია და დახურულია' : 'კომენტარის დაწერა შეუძლია მიბმულ კონტრაქტორს და საიტ მენეჯერს'}</div>`}
+    </div>`;
+  const ed = document.getElementById('btnHoViewEdit'), dl = document.getElementById('btnHoViewDelete');
+  ed.style.display = hoCanEdit(p, h) ? '' : 'none'; ed.onclick = () => openHandoverForm(h.id);
+  dl.style.display = isAdminLike() ? '' : 'none'; dl.onclick = () => hoDeleteIssue(h.id);
+  hoRenderCThumbs();
+}
+function hoCommentHtml(h, c) {
+  const mine = c.authorId === currentUser?.uid;
+  return `<div class="comment-item" id="hoc-${c.id}">
+    <div class="comment-avatar">${esc((c.authorName || '?').trim().charAt(0).toUpperCase())}</div>
+    <div class="comment-bubble">
+      <div class="comment-meta"><div class="comment-author-group"><span class="comment-author">${esc(c.authorName || '')}</span>${c.authorRole ? `<span style="color:var(--ink-light)">· ${esc(c.authorRole)}</span>` : ''}</div>
+        <div class="comment-meta-right"><span>${esc(hoFmt(c.createdAt))}${c.editedAt ? ' · შეცვლილია' : ''}</span>
+          ${hoCanEditComment(hoProject, h, c) ? `<button class="comment-del" title="რედაქტირება" style="color:var(--ink-light)" onclick="hoEditComment('${c.id}')">✎</button>` : ''}
+          ${isAdminLike() ? `<button class="comment-del" title="წაშლა" onclick="hoDeleteComment('${c.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>` : ''}</div></div>
+      <div class="comment-text" style="white-space:pre-wrap" id="hoct-${c.id}">${esc(c.text || '')}</div>
+      ${hoPhotosHtml(c.photos, 'comment', c.id)}
+    </div></div>`;
+}
+window.hoSetStatus = async s => {
+  const h = hoList.find(x => x.id === hoViewId); if (!h || !hoCanSetStatus(hoProject) || hoStatusOf(h) === s) return;
+  if (s === 'confirmed' && !confirm('საკითხი დადასტურდება და დაიხურება: კონტრაქტორი მასში ვეღარაფერს დაამატებს. გაგრძელება?')) return;
+  try {
+    await updateDoc(doc(db, 'projects', hoProjectId, 'handovers', h.id), { status: s, statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName });
+    await loadHandovers(); await openHandoverView(h.id);
+    showToast('სტატუსი: ' + HO_LABEL[s]);
+  } catch (e) { alert('სტატუსის შეცვლა ვერ მოხერხდა: ' + e.message); }
+};
+// ── comments: text and photos ──
+function hoRenderCThumbs() {
+  const c = document.getElementById('hoCThumbs'); if (!c) return;
+  c.innerHTML = hoCPhotos.map((url, i) => `<div class="photo-thumb"><img src="${esc(url)}" onclick="hoOpenCPhoto(${i})"><button type="button" class="photo-rm" data-i="${i}">✕</button></div>`).join('');
+  c.querySelectorAll('.photo-rm').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation(); const url = hoCPhotos[+b.dataset.i]; hoCPhotos.splice(+b.dataset.i, 1); hoRenderCThumbs(); deleteObject(storageRef(storage, url)).catch(() => {});
+  }));
+}
+window.hoCommentFiles = async files => {
+  const id = hoViewId; if (!id) return;
+  for (const f of Array.from(files)) {
+    const url = await hoUploadFile(f, `projects/${hoProjectId}/handovers/${id}/comments`, hoCPhotos, 'hoCThumbs', n => { hoCUploads += n; });
+    if (url) { hoCPhotos.push(url); hoRenderCThumbs(); }
+  }
+};
+window.hoSendComment = async () => {
+  const h = hoList.find(x => x.id === hoViewId); if (!h || hoCSending || !hoCanComment(hoProject, h)) return;
+  if (hoCUploads > 0) { alert('სურათები ჯერ იტვირთება, დაელოდე'); return; }
+  const text = document.getElementById('hoNewComment').value.trim();
+  if (!text && !hoCPhotos.length) return;
+  hoCSending = true; const btn = document.getElementById('hoCSend'); if (btn) btn.disabled = true;
+  try {
+    const role = currentGlobalRole === 'contractor' ? 'კონტრაქტორი' : (hoIsSiteManagerOf(hoProject) ? 'საიტ მენეჯერი' : (isAdminLike() ? 'ადმინი' : ''));
+    await addDoc(collection(db, 'projects', hoProjectId, 'handovers', h.id, 'comments'), { text, photos: hoCPhotos, authorId: currentUser.uid, authorName: currentUserName, authorRole: role, createdAt: serverTimestamp() });
+    const upd = { commentCount: increment(1), lastCommentAt: serverTimestamp() };
+    if (hoIsContractorOf(hoProject) && hoStatusOf(h) === 'rejected') Object.assign(upd, { status: 'current', statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName });   // a new comment of the contractor: the issue is "current" again
+    await updateDoc(doc(db, 'projects', hoProjectId, 'handovers', h.id), upd);
+    hoCPhotos = [];
+    await loadHandovers(); await openHandoverView(h.id);
+  } catch (e) { alert('კომენტარი ვერ გაიგზავნა: ' + e.message); }
+  finally { hoCSending = false; }
+};
+window.hoEditComment = cid => {
+  const h = hoList.find(x => x.id === hoViewId), c = hoComments.find(x => x.id === cid); if (!h || !c || !hoCanEditComment(hoProject, h, c)) return;
+  const box = document.getElementById('hoct-' + cid);
+  box.outerHTML = `<div class="ho-cedit" id="hoct-${cid}"><textarea id="hoce-${cid}" maxlength="2000">${esc(c.text || '')}</textarea><div style="display:flex;gap:8px;margin-top:6px"><button class="btn-primary" style="padding:5px 12px;font-size:12px" onclick="hoSaveComment('${cid}')">შენახვა</button><button class="btn-secondary" style="padding:5px 12px;font-size:12px" onclick="hoRenderView(hoList.find(x=>x.id===hoViewId))">გაუქმება</button></div></div>`;
+};
+window.hoRenderView = hoRenderView;
+window.hoSaveComment = async cid => {
+  const h = hoList.find(x => x.id === hoViewId), c = hoComments.find(x => x.id === cid); if (!h || !c) return;
+  const text = document.getElementById('hoce-' + cid).value.trim();
+  if (!text && !(c.photos || []).length) { alert('კომენტარი ცარიელი ვერ იქნება'); return; }
+  try {
+    await updateDoc(doc(db, 'projects', hoProjectId, 'handovers', h.id, 'comments', cid), { text, editedAt: serverTimestamp() });
+    c.text = text; c.editedAt = Timestamp.now(); hoRenderView(h);
+  } catch (e) { alert('შენახვა ვერ მოხერხდა: ' + e.message); }
+};
+// Deleting is for an admin / the super-reviewer only, and always after a question: it cannot be undone.
+window.hoDeleteComment = async cid => {
+  const h = hoList.find(x => x.id === hoViewId), c = hoComments.find(x => x.id === cid); if (!h || !c || !isAdminLike()) return;
+  if (!confirm('კომენტარი (და მისი სურათები) სამუდამოდ წაიშლება. ეს მოქმედება ვერ გაუქმდება. გაგრძელება?')) return;
+  try {
+    await deleteDoc(doc(db, 'projects', hoProjectId, 'handovers', h.id, 'comments', cid));
+    (c.photos || []).forEach(u => deleteObject(storageRef(storage, u)).catch(() => {}));
+    try { await updateDoc(doc(db, 'projects', hoProjectId, 'handovers', h.id), { commentCount: increment(-1) }); } catch (e) { /* the counter may stay one too high: not important */ }
+    await loadHandovers(); await openHandoverView(h.id);
+  } catch (e) { alert('წაშლა ვერ მოხერხდა: ' + e.message); }
+};
+async function hoDeleteIssue(id) {
+  const h = hoList.find(x => x.id === id); if (!h || !isAdminLike()) return;
+  if (!confirm(`საკითხი ${hoCode(hoProject, h)} მთლიანად (კომენტარებითა და სურათებით) სამუდამოდ წაიშლება. ეს მოქმედება ვერ გაუქმდება. გაგრძელება?`)) return;
+  try {
+    const cs = await getDocs(collection(db, 'projects', hoProjectId, 'handovers', id, 'comments'));
+    for (const d of cs.docs) { (d.data().photos || []).forEach(u => deleteObject(storageRef(storage, u)).catch(() => {})); await deleteDoc(d.ref); }
+    await deleteDoc(doc(db, 'projects', hoProjectId, 'handovers', id));
+    (h.photos || []).forEach(u => deleteObject(storageRef(storage, u)).catch(() => {}));
+    hoViewId = null; cm('hoViewModal'); showToast('საკითხი წაიშალა');
+    await loadHandovers();
+  } catch (e) { alert('წაშლა ვერ მოხერხდა: ' + e.message); }
+}
 </script>
 <div class="site-footer" id="siteFooter" data-no-i18n><span>developed by <a href="mailto:d.avalishvili@biograpi.ge">David Avalishvili</a></span></div>
 <script>
@@ -10698,7 +11169,7 @@ document.getElementById('saveNewProj').addEventListener('click', async () => {
     document.body.classList.toggle('screen-dark', !!proj && getComputedStyle(proj).display !== 'none');   // the page behind the dark project screen is dark as well
   }
   sync();
-  if (window.MutationObserver) { var mo = new MutationObserver(sync); ['authScreen', 'projectsScreen', 'appScreen', 'reportsScreen'].forEach(function (id) { var el = document.getElementById(id); if (el) mo.observe(el, { attributes: true, attributeFilter: ['style', 'class'] }); }); }
+  if (window.MutationObserver) { var mo = new MutationObserver(sync); ['authScreen', 'projectsScreen', 'appScreen', 'reportsScreen', 'handoverScreen'].forEach(function (id) { var el = document.getElementById(id); if (el) mo.observe(el, { attributes: true, attributeFilter: ['style', 'class'] }); }); }
 })();
 </script>
 </body>
