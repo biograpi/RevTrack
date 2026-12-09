@@ -240,13 +240,8 @@ select.fsel{border:1px solid var(--rule);border-radius:var(--r);padding:7px 9px;
 .dm-only-tag{font-size:10px;opacity:.55;vertical-align:middle}
 .issue-num-cell{font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:500;color:var(--ink)}
 .issue-row.sub-issue .issue-num-cell{padding-left:16px;color:var(--ink-light)}
-/* a new issue (not opened yet): the whole row in the same colour as an opened one, but TWICE as strong: pink (open), orange (in work), green (closed); its number is bold and wine-coloured */
-.issue-row.is-new-row{background:#e7bebb}
-.issue-row.is-new-row:hover{background:#e0b0ac}
-.issue-row.is-new-row.active{background:#ffd3b3}
-.issue-row.is-new-row.active:hover{background:#f7c6a2}
-.issue-row.is-new-row.closed{background:#b9e3c9}
-.issue-row.is-new-row.closed:hover{background:#a9d9bb}
+/* a new issue (not opened yet): a wine frame along the whole row (its number is bold and wine-coloured) */
+.issue-row.is-new-row{box-shadow:inset 0 0 0 2px var(--primary)}
 .issue-num-cell.is-new{font-weight:800;color:var(--primary)}   /* a new issue (not opened yet): its number is bold and wine-coloured */
 .issue-row.sub-issue .issue-title-cell{padding-left:16px}
 .issue-title-cell{font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -11132,6 +11127,7 @@ window.hoSendComment = async () => {
     if (hoIsContractorOf(hoProject) && hoStatusOf(h) === 'rejected') Object.assign(upd, { status: 'current', statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry('current', true)] });   // a new comment of the contractor: the issue is "current" again
     await updateDoc(doc(db, 'projects', hoProjectId, 'handovers', h.id), upd);
     hoCPhotos = [];
+    document.getElementById('hoNewComment').value = '';   // (the form keeps the typed text when the window is redrawn: the sent text must go)
     await loadHandovers(); await openHandoverView(h.id);
   } catch (e) { alert('კომენტარი ვერ გაიგზავნა: ' + e.message); }
   finally { hoCSending = false; }
