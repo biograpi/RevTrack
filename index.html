@@ -1507,6 +1507,10 @@ body.has-footer .site-footer{display:flex}
       </div>
       <div class="pm-pane" data-pane="people" style="display:none">
         <div class="pm-rows">
+          <div class="pm-row" id="pReviewerRow">
+            <label>რევიზორი <span class="pm-info" tabindex="0" title="პროექტის რევიზორი: მას ეკუთვნის პროექტის რედაქტირება და წაშლა. ცვლის მხოლოდ ადმინი და სუპერ რევიზორი" onclick="pmInfo(this)">i</span></label>
+            <div class="pm-ctl"><select id="pReviewer"></select></div>
+          </div>
           <div class="pm-row">
             <label>დიზაინ მენეჯერი <span class="pm-info" tabindex="0" title="საინფორმაციო — უფლებებზე გავლენას არ ახდენს" onclick="pmInfo(this)">i</span></label>
             <div class="pm-ctl"><select id="pManager"><option value="">— არჩეული არ არის —</option></select></div>
@@ -1595,6 +1599,10 @@ body.has-footer .site-footer{display:flex}
       <div class="field" style="margin-bottom:14px">
         <label>პროექტის კოდი (საკითხების ნუმერაციისთვის, მაგ. MZK)</label>
         <input id="npCode" placeholder="MZK" style="text-transform:uppercase" maxlength="8">
+      </div>
+      <div class="field" style="margin-bottom:14px">
+        <label>პროექტის რევიზორი</label>
+        <select id="npReviewer"></select>
       </div>
       <div class="field"><label>აღწერა</label><input id="npDesc" placeholder="მოკლე აღწერა (არასავალდებულო)"></div>
     </div>
@@ -5167,7 +5175,7 @@ async function showProjects() {
   renderHeaderUser('projScreenUser');
   document.getElementById('btnGlobalUsers').style.display = isAdminLike() ? 'flex' : 'none';
   document.getElementById('btnAdminTools').style.display = isAdminLike() ? 'flex' : 'none';
-  document.getElementById('btnNewProjectHdr').style.display = (currentGlobalRole==='admin'||currentGlobalRole==='reviewer') ? 'flex' : 'none';
+  document.getElementById('btnNewProjectHdr').style.display = isAdminLike() ? 'flex' : 'none';   // a new project: an admin and the super-reviewer only (they choose its reviewer)
 
   const grid = document.getElementById('projectsGrid'), _wrap = document.getElementById('reviewerManagerChartWrap');
   // The first time (nothing drawn yet) a short "loading" line; later the screen stays as it is, only dimmed, and everything is drawn in one step below
@@ -10490,6 +10498,12 @@ async function openProjectModal(pid) {
   const managers = Object.values(allUsers).filter(u => u.role==='design_manager' && u.approved);
   document.getElementById('pManager').innerHTML = '<option value="">— არჩეული არ არის —</option>' +
     managers.map(m => `<option value="${m.id}" ${pd.managerUid===m.id?'selected':''}>${esc(m.name||m.email)}</option>`).join('');
+  {   // the reviewer of the project: shown and changed by an admin / the super-reviewer only (the project is written on him: createdBy / createdByName)
+    const sel = document.getElementById('pReviewer'), cands = reviewerCandidates(), curUid = pd.createdBy || '';
+    document.getElementById('pReviewerRow').style.display = (pid && isAdminLike()) ? '' : 'none';
+    sel.innerHTML = (curUid && !cands.some(u => u.id === curUid) ? `<option value="${esc(curUid)}" selected>${esc(pd.createdByName || curUid)}</option>` : '') +
+      cands.map(u => `<option value="${u.id}" ${curUid === u.id ? 'selected' : ''}>${esc(u.name || u.email)}</option>`).join('');
+  }
   document.getElementById('pGba').value = pd.gba != null ? pd.gba : 1000;
   document.getElementById('pCoords').value = (typeof pd.lat === 'number' && typeof pd.lng === 'number') ? `${pd.lat}, ${pd.lng}` : '';
   // The PROJECT MANAGERS: a list of rows, each a registered user (only the accounts marked "project manager" in the users list are offered, and the ones already chosen) or a typed name.
@@ -10751,6 +10765,10 @@ async function saveProjectData(pid) {
     ...reviewerFields('elec', 'pElecReviewerUser', 'pElecReviewerName'),
     mepReviewer: document.getElementById('pMepReviewer').value.trim(), // the old single MEP reviewer text (emptied once moved)
     updatedAt: serverTimestamp() };
+  if (pid && isAdminLike()) {   // the reviewer of the project (only an admin / the super-reviewer may change who it is)
+    const ru = document.getElementById('pReviewer').value;
+    if (ru && ru !== currentProjectData.createdBy) { data.createdBy = ru; data.createdByName = allUsers[ru] ? (allUsers[ru].name || allUsers[ru].email) : currentProjectData.createdByName; }
+  }
   try {
     if (pid) {
       await updateDoc(doc(db,'projects',pid), data);
@@ -10862,19 +10880,35 @@ document.getElementById('btnBackfillPublicProjects').addEventListener('click', a
 });
 document.getElementById('btnNewProjectHdr').addEventListener('click', () => openNewProject());
 // New project: opens the small form; saving creates the project document, its numbering counter and its public mirror entry.
-window.openNewProject = () => { document.getElementById('npName').value=''; document.getElementById('npCode').value=''; document.getElementById('npDesc').value=''; om('newProjModal'); };
+// The people who can be the reviewer of a project: the approved reviewers and admins (the super-reviewer is a reviewer). Sorted by name.
+const reviewerCandidates = () => Object.values(allUsers).filter(u => u.approved && (u.role === 'reviewer' || u.role === 'admin')).sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email), 'ka'));
+// The super-reviewer's account: the one who is written as the reviewer when nobody is chosen.
+const superReviewerUser = () => Object.values(allUsers).find(u => SUPER_REVIEWER_EMAILS.includes(u.email)) || null;
+window.openNewProject = async () => {
+  if (!isAdminLike()) { showToast('ახალ პროექტს ქმნის მხოლოდ ადმინი ან სუპერ რევიზორი'); return; }
+  document.getElementById('npName').value=''; document.getElementById('npCode').value=''; document.getElementById('npDesc').value='';
+  if (!Object.keys(allUsers).length) await loadAllUsers();
+  const sup = superReviewerUser();
+  document.getElementById('npReviewer').innerHTML = `<option value="">— არჩეული არ არის (${esc(sup ? (sup.name || sup.email) : (currentUserName || ''))}) —</option>` + reviewerCandidates().map(u => `<option value="${u.id}">${esc(u.name || u.email)}</option>`).join('');
+  om('newProjModal');
+};
 document.getElementById('saveNewProj').addEventListener('click', async () => {
   const name = document.getElementById('npName').value.trim();
   const code = document.getElementById('npCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
   if (!name) { alert('სახელი სავალდებულოა'); return; }
   if (!code) { alert('პროექტის კოდი სავალდებულოა (მაგ. MZK)'); return; }
+  if (!isAdminLike()) { alert('ახალ პროექტს ქმნის მხოლოდ ადმინი ან სუპერ რევიზორი'); return; }
+  // the reviewer of the project: the chosen one; nobody chosen = the super-reviewer (name and surname), and the person who creates it when that account is not found
+  const chosen = document.getElementById('npReviewer').value, sup = superReviewerUser();
+  const revUser = chosen ? allUsers[chosen] : sup;
+  const rev = revUser ? { uid: revUser.id, name: revUser.name || revUser.email } : { uid: currentUser.uid, name: currentUserName };
   const btn = document.getElementById('saveNewProj'); btn.disabled=true;
   try {
     const ref = await addDoc(collection(db,'projects'), {
       name, code, desc: document.getElementById('npDesc').value.trim(),
       members: {}, memberIds: [], gba: 1000, mepReviewer: '',
-      createdAt:serverTimestamp(), createdBy:currentUser.uid,
-      createdByName: currentUserName
+      createdAt:serverTimestamp(), createdBy: rev.uid,
+      createdByName: rev.name
     });
     await setDoc(doc(db,'projects',ref.id,'meta','counter'), { nextSeq: 1 });
     await syncPublicProject(ref.id);
