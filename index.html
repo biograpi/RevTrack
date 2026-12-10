@@ -894,13 +894,14 @@ body.has-footer .site-footer{display:flex}
     <div class="activity-chart-head">
       <h3>აქტივობა დროში</h3>
       <div class="activity-view-toggle">
+        <button type="button" class="view-toggle-btn active" id="activityViewIssues" onclick="setActivityView('issues')">საკითხები</button>
         <button type="button" class="view-toggle-btn" id="activityViewLines" onclick="setActivityView('lines')">ხაზები</button>
-        <button type="button" class="view-toggle-btn active" id="activityViewRows" onclick="setActivityView('rows')">რიგები</button>
+        <button type="button" class="view-toggle-btn" id="activityViewRows" onclick="setActivityView('rows')">რიგები</button>
       </div>
-      <div class="activity-view-toggle" id="activityWallpaperWrap">
+      <div class="activity-view-toggle" id="activityWallpaperWrap" style="display:none">
         <button type="button" class="view-toggle-btn" onclick="downloadActivityWallpaper()" title="ჩამოწერე ამ პროექტის აქტივობა ვოლპეიპერად (1920×1080)">⬇ ვოლპეიპერი</button>
       </div>
-      <div class="activity-view-toggle" id="activityRangeToggle">
+      <div class="activity-view-toggle" id="activityRangeToggle" style="display:none">
         <button type="button" class="view-toggle-btn active" id="activityRangeMonth" onclick="setActivityRange('month')">1 თვე</button>
         <button type="button" class="view-toggle-btn" id="activityRangeAll" onclick="setActivityRange('all')">ყველა</button>
       </div>
@@ -910,7 +911,11 @@ body.has-footer .site-footer{display:flex}
       <canvas id="activityChartCanvas" height="90"></canvas>
       <div class="activity-chart-legend" id="activityChartLegend"></div>
     </div>
-    <div id="activityRowsWrap">
+    <div id="activityIssuesWrap">
+      <div id="aiSummary" style="font-size:12.5px;color:rgba(255,255,255,.85);margin:0 0 8px"></div>
+      <div id="aiBox" style="position:relative;overflow-x:auto"><svg id="aiSvg" style="display:block"></svg><div id="activityIssuesTip" style="position:absolute;display:none;pointer-events:none;z-index:5;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.88);color:#fff;font-size:12px;max-width:320px;box-shadow:0 2px 8px rgba(0,0,0,.4)"></div></div>
+    </div>
+    <div id="activityRowsWrap" style="display:none">
       <div id="activityRowsScroll" class="rows-scroll"><svg id="activityRowsSvg" style="width:100%;height:auto;display:block"></svg></div>
       <div class="rows-slider" id="activityRowsSlider"><div class="rows-slider-thumb"></div></div>
       <div class="activity-rows-toggles" id="activityRowsToggles"></div>
@@ -5218,7 +5223,7 @@ async function showProjects() {
   }
   computeMyMarkProjects(projects); renderHeaderUser('projScreenUser');   // the projects where this person is a site manager or the project manager
   // the one step: the list, the diagram, the switch and the view that is shown, together
-  grid.classList.remove('projects-grid-4col');   // the list of projects: three columns
+  grid.classList.remove('projects-grid-4col'); grid.style.maxWidth = '';   // the list of projects: three columns (the 900px of the stylesheet)
   grid.classList.remove('is-loading'); _wrap.classList.remove('is-loading');
   grid.innerHTML = html;
   renderReviewerManagerChart(projects);
@@ -6255,7 +6260,7 @@ window.showProjectSections = async function(pid) {
     : '';
 
   const grid = document.getElementById('projectsGrid');
-  grid.classList.remove('projects-grid-4col'); // the section cards: three columns (six cards = 3 + 3)
+  grid.classList.remove('projects-grid-4col'); grid.style.maxWidth = '1180px';   // the section cards: a wider box, four in a row
   // ── the one step: the list, the diagram and the switch give way to the section cards at once (no await from here to the end of the drawing) ──
   _wrap.style.display = 'none';
   ['forceGraphWrap', 'networkWrap', 'chordsWrap', 'tbilisiWrap'].forEach(id => { document.getElementById(id).style.display = 'none'; });   // (the other charts and the map too: they must not stay behind the section cards)
@@ -6693,7 +6698,7 @@ function setupActivityChart(pid, reviewerName, managerName) {
     const q = query(collection(db,'projects',pid,'issues'), where('section','==',sec), where('visibility','in',visStates));
     const unsub = onSnapshot(q, snap => {
       for (const d of snap.docs) {
-        chartIssues[`${sec}:${d.id}`] = { id: d.id, section: sec, disc: d.data().disc, createdAt: d.data().createdAt, createdByName: d.data().createdByName || 'უცნობი', commentCount: d.data().commentCount };
+        chartIssues[`${sec}:${d.id}`] = { id: d.id, section: sec, disc: d.data().disc, createdAt: d.data().createdAt, createdByName: d.data().createdByName || 'უცნობი', commentCount: d.data().commentCount, status: d.data().status, seqMajor: d.data().seqMajor, seqMinor: d.data().seqMinor, title: d.data().title };
       }
       snap.docChanges().forEach(change => {
         if (change.type === 'removed') delete chartIssues[`${sec}:${change.doc.id}`];
@@ -6800,6 +6805,7 @@ function buildActivityRowsData(issues, commentsByAuthor, startTime, endTime, rep
 // issuesMap = the project's issues; reviewerName / managerName pick the two highlighted (filled) people;
 // contractorCommentsByName = {review: {name: [timestamps]}, internal: {...}}.
 function renderActivityChart(issuesMap, reviewerName, managerName, contractorCommentsByName, commentsByAuthor, reports = []) {
+  activityIssuesList = Object.values(issuesMap || {}); if (activityViewMode === 'issues') renderActivityIssues();
   const issues = Object.values(issuesMap).filter(i => i.createdAt?.toDate);
   if (activityChartInstance) { activityChartInstance.destroy(); activityChartInstance = null; }
   activityBuildLines = null;
@@ -7235,7 +7241,7 @@ function rowsPattern(key, n) {
   });
   return { wobble, shape };
 }
-let activityViewMode = 'rows'; // 'rows' (default) | 'lines' (the original line chart). The choice is remembered while the page stays open.
+let activityViewMode = 'issues'; // 'issues' (default: the bars of the issues by card and discipline) | 'rows' | 'lines' (the original line chart). The choice is remembered while the page stays open.
 let activityRowsData = null;    // { startTime, endTime, rows: [{ key, label, sub, curves: [{ kind, points }] }] }
 let activityRowsOff = new Set(); // keys of the people whose line is currently switched off
 let activityRowsRange = 'month'; // 'month' = one month fills the box, scroll sideways for the rest | 'all' = the whole history squeezed in
@@ -7243,21 +7249,87 @@ let activityRowsScrollToEnd = true; // after the next drawing, jump to the most 
 
 // The switch above the chart. Remembers the choice while the page stays open.
 window.setActivityView = function(mode) {
-  activityViewMode = mode === 'rows' ? 'rows' : 'lines';
-  const rows = activityViewMode === 'rows';
-  document.getElementById('activityLinesWrap').style.display = rows ? 'none' : '';
+  activityViewMode = mode === 'rows' ? 'rows' : mode === 'issues' ? 'issues' : 'lines';
+  const rows = activityViewMode === 'rows', iss = activityViewMode === 'issues';
+  document.getElementById('activityLinesWrap').style.display = (rows || iss) ? 'none' : '';
   document.getElementById('activityRowsWrap').style.display = rows ? 'block' : 'none';
-  document.getElementById('activityViewLines').classList.toggle('active', !rows);
+  document.getElementById('activityIssuesWrap').style.display = iss ? 'block' : 'none';
+  document.getElementById('activityViewLines').classList.toggle('active', activityViewMode === 'lines');
   document.getElementById('activityViewRows').classList.toggle('active', rows);
+  document.getElementById('activityViewIssues').classList.toggle('active', iss);
   document.getElementById('activityRangeToggle').style.display = rows ? 'flex' : 'none';
   document.getElementById('activityWallpaperWrap').style.display = rows && isAdminLike() ? 'flex' : 'none';   // the wallpaper: an admin and the super-reviewer only
   const tip = document.getElementById('activityChartTip');
   if (tip) tip.style.display = 'none';
-  if (rows) { activityRowsScrollToEnd = true; renderActivityRows(); }
+  if (iss) renderActivityIssues();
+  else if (rows) { activityRowsScrollToEnd = true; renderActivityRows(); }
   else if (activityChartInstance) activityChartInstance.resize(); // it may have been drawn while hidden
   else if (activityBuildLines) activityBuildLines();           // not built yet (the rows were shown): built now, its box is visible
 };
 
+// ══ THE "საკითხები" VIEW OF THE ACTIVITY CHART: cards (sections) → disciplines → every issue, coloured by its status ══
+// Drawn as bars: one bar per card and per discipline, split into closed / in work / open.
+let activityIssuesList = [];
+const AI_COL = { closed: '#22c55e', active: '#ff9142', open: '#e8e4dc' };
+const AI_LABEL = { closed: 'დახურული', active: 'მიმდინარე', open: 'ღია' };
+const aiStatus = i => (i.status === 'closed' || i.status === 'active') ? i.status : 'open';
+const aiSecColor = { review: '#7b8cf0', mep: '#e07ab0', internal: '#5fc4e0', interior: '#d4b05c' };
+function aiHierarchy() {
+  const num = i => (i.seqMajor || 0) * 1000 + (i.seqMinor || 0);
+  return ['review', 'mep', 'internal', 'interior'].map(sec => {
+    const list = activityIssuesList.filter(i => i.section === sec), by = new Map();
+    list.forEach(i => { const k = i.disc || '—'; if (!by.has(k)) by.set(k, []); by.get(k).push(i); });
+    const discs = [...by].map(([k, arr]) => ({ key: k, name: k === '—' ? 'დისციპლინის გარეშე' : (discL[k] || k), issues: arr.sort((a, b) => num(a) - num(b)) }))
+      .sort((a, b) => b.issues.length - a.issues.length);
+    return { key: sec, name: SECTION_LABEL[sec] || sec, total: list.length, discs };
+  }).filter(s => s.total);
+}
+const aiCount = arr => { const c = { closed: 0, active: 0, open: 0 }; arr.forEach(i => c[aiStatus(i)]++); return c; };
+const aiTitle = i => `${formatIssueNum(i.seqMajor, i.seqMinor)} · ${i.title || ''}`;
+function aiTip(e, html) {
+  const tip = document.getElementById('activityIssuesTip'); if (!tip) return;
+  if (!html) { tip.style.display = 'none'; return; }
+  const box = tip.parentElement.getBoundingClientRect();
+  tip.innerHTML = html; tip.style.display = 'block';
+  tip.style.left = Math.min(e.clientX - box.left + 14, box.width - tip.offsetWidth - 4) + 'px'; tip.style.top = (e.clientY - box.top + 14) + 'px';
+}
+const aiIssueTip = (e, i, sec, discName) => aiTip(e, `<b>${esc(aiTitle(i))}</b><br><span style="opacity:.75">${esc(SECTION_LABEL[sec] || sec)} · ${esc(discName)}</span><br><span style="color:${AI_COL[aiStatus(i)]}">● ${AI_LABEL[aiStatus(i)]}</span>`);
+function renderActivityIssues() {
+  const wrap = document.getElementById('activityIssuesWrap'); if (!wrap) return;
+  const data = aiHierarchy(), all = aiCount(activityIssuesList), n = activityIssuesList.length;
+  document.getElementById('aiSummary').innerHTML = n ? `სულ <b>${n}</b> საკითხი · ` + ['closed', 'active', 'open'].map(s => `<span style="color:${AI_COL[s]}">●</span> ${AI_LABEL[s]}: <b>${all[s]}</b>`).join(' · ') + ` · დახურულია <b>${Math.round(100 * all.closed / n)}%</b>` : '';
+  const svgEl = document.getElementById('aiSvg'), svg = d3.select(svgEl); svg.selectAll('*').remove();
+  if (!n) { svgEl.setAttribute('height', 60); svg.append('text').attr('x', 8).attr('y', 30).attr('fill', 'rgba(255,255,255,.6)').attr('font-size', 13).text('საკითხი ჯერ არ არის'); return; }
+  const W = Math.max(320, document.getElementById('aiBox').clientWidth || 900);
+  svgEl.setAttribute('width', W);
+  aiBars(svg, svgEl, data, W);
+}
+const AI_TXT = 'rgba(255,255,255,.92)', AI_DIM = 'rgba(255,255,255,.6)';
+function aiBars(svg, svgEl, data, W) {
+  const LBL = Math.min(210, W * 0.3), BW = Math.max(120, W - LBL - 150), H = 20;
+  let y = 4;
+  const bar = (yy, c, tot, thick) => {
+    let x = LBL;
+    ['closed', 'active', 'open'].forEach(s => {
+      const w = BW * c[s] / tot; if (!w) return;
+      svg.append('rect').attr('x', x).attr('y', yy).attr('width', w).attr('height', thick).attr('fill', AI_COL[s]).append('title').text(`${AI_LABEL[s]}: ${c[s]}`);
+      if (w > 22) svg.append('text').attr('x', x + w / 2).attr('y', yy + thick / 2 + 4).attr('text-anchor', 'middle').attr('font-size', 11).attr('font-weight', 600).attr('fill', '#1a1120').attr('pointer-events', 'none').text(c[s]);
+      x += w;
+    });
+    svg.append('text').attr('x', LBL + BW + 10).attr('y', yy + thick / 2 + 4).attr('fill', AI_DIM).attr('font-size', 12).text(`${tot} · ${Math.round(100 * c.closed / tot)}% დახურული`);
+  };
+  data.forEach(sec => {
+    const all = sec.discs.flatMap(d => d.issues), c = aiCount(all);
+    svg.append('text').attr('x', 0).attr('y', y + 16).attr('fill', aiSecColor[sec.key]).attr('font-size', 14).attr('font-weight', 700).text(sec.name);
+    bar(y, c, sec.total, 24); y += 34;
+    sec.discs.forEach(d => {
+      svg.append('text').attr('x', 14).attr('y', y + 14).attr('fill', AI_TXT).attr('font-size', 12).text(d.name.length > 24 ? d.name.slice(0, 23) + '…' : d.name);
+      bar(y, aiCount(d.issues), d.issues.length, H); y += H + 8;
+    });
+    y += 14;
+  });
+  svgEl.setAttribute('height', y);
+}
 // The "1 month / all" switch of the rows view.
 window.setActivityRange = function(range) {
   activityRowsRange = range === 'all' ? 'all' : 'month';
