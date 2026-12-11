@@ -356,6 +356,18 @@ select.fsel{border:1px solid var(--rule);border-radius:var(--r);padding:7px 9px;
 .btn-add-link:hover{background:var(--accent);color:white}
 .modal-footer{padding:13px 20px;border-top:1px solid var(--rule);display:flex;justify-content:flex-end;gap:10px}
 /* weekly site reports: the list screen (same look as the issue list) */
+/* ── NOTIFICATIONS: the bell of the top bar and its list ── */
+.nt-bell{position:relative;padding:6px 10px}
+.nt-bell .nt-count{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;border-radius:9px;background:#e11d1d;color:#fff;font-size:10.5px;font-weight:700;align-items:center;justify-content:center;padding:0 4px;box-shadow:0 0 0 2px #1a1120}
+#ntPanel{position:fixed;top:54px;right:14px;width:min(380px,calc(100vw - 28px));max-height:70vh;overflow-y:auto;background:var(--white);color:var(--ink);border:1px solid var(--rule);border-radius:var(--r);box-shadow:0 10px 30px rgba(0,0,0,.28);z-index:1000}
+.nt-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--rule);font-size:13px;position:sticky;top:0;background:var(--white)}
+.nt-all{border:none;background:none;color:var(--primary);cursor:pointer;font-family:inherit;font-size:12px;font-weight:600}
+.nt-item{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-bottom:1px solid var(--rule);cursor:pointer;font-size:12.5px;line-height:1.45}
+.nt-item:hover{background:#f7f7f7}.nt-item.unread{background:#fdeeee}.nt-item.unread:hover{background:#fbe0e0}
+.nt-dot{flex:0 0 8px;height:8px;border-radius:50%;margin-top:6px;background:transparent}.nt-item.unread .nt-dot{background:#e11d1d}
+.nt-body{flex:1;min-width:0}.nt-time{color:var(--ink-light);font-size:11px;margin-top:2px}
+.nt-ok{border:1px solid var(--rule);background:var(--white);border-radius:var(--r);cursor:pointer;font-size:12px;padding:2px 7px}
+.nt-empty{padding:18px 12px;color:var(--ink-light);font-size:12.5px}
 /* ── HANDOVER OF COMPLETED WORKS: the list and the status colours (current = blue, confirmed = green, rejected = red) ── */
 .ho-grid-row{display:grid;grid-template-columns:130px 160px 80px 90px minmax(140px,1fr) 130px 150px 46px;align-items:center;gap:10px;padding:0 8px;min-height:44px}
 .ho-grid-row>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2681,7 +2693,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail, sendEmailVerification }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
-  onSnapshot, orderBy, query, serverTimestamp, increment, where, getCountFromServer, Timestamp, runTransaction }
+  onSnapshot, orderBy, query, limit, serverTimestamp, increment, where, getCountFromServer, Timestamp, runTransaction }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js";
@@ -3179,6 +3191,7 @@ onAuthStateChanged(auth, async user => {
   if (isRegistering) return; // registration flow handles its own sign-out/UI; don't race with it
   mainListViewDefaulted = false;   // whoever enters (or leaves) finds the grid again, never the view the previous person left
   if (!user) {
+    stopNotifications();
     showAuth();
     return;
   }
@@ -3231,6 +3244,7 @@ onAuthStateChanged(auth, async user => {
   // load all users for admin
   if (role === 'admin') await loadAllUsers();
 
+  startNotifications(user.uid);
   await showProjects();
 });
 
@@ -10928,7 +10942,7 @@ const HO_LABEL = { current: 'მიმდინარე', confirmed: 'დად
 const HO_EDIT_WINDOW_MS = 24 * 3600 * 1000;
 let hoProjectId = null, hoProject = null, hoList = [], hoSortDesc = true, hoViewId = null, hoComments = [];
 let hoEditing = null, hoStorageId = null, hoPhotos = [], hoOriginalPhotos = [], hoPhotosToDelete = [], hoUploadedThisSession = [], hoUploads = 0, hoSaving = false;
-let hoCPhotos = [], hoCUploads = 0, hoCSending = false;
+let hoCPhotos = [], hoCUploads = 0, hoCSending = false, hoLastSeq = 0;
 const hoStatusOf = h => (h && HO_LABEL[h.status]) ? h.status : 'current';
 const hoCode = (p, h) => [String((p && p.code) || '').trim(), 'W', String(h.seq == null ? '' : h.seq).padStart(3, '0')].filter(Boolean).join('-');
 const hoIsContractorOf = p => currentGlobalRole === 'contractor' && !!p && !!currentUser && (p.memberIds || []).includes(currentUser.uid);
@@ -11106,10 +11120,12 @@ document.getElementById('hoFormSave').addEventListener('click', async () => {
       await runTransaction(db, async tx => {   // the number is taken and used in one step: two people never get the same one
         const c = await tx.get(counterRef);
         const seq = c.exists() && Number.isInteger(c.data().nextSeq) && c.data().nextSeq >= 1 ? c.data().nextSeq : 1;
+        hoLastSeq = seq;
         tx.set(counterRef, { nextSeq: seq + 1 });
         tx.set(ref, { seq, workType, block, level, title, desc, photos: hoPhotos, status: 'current', commentCount: 0, createdBy: currentUser.uid, createdByName: currentUserName, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
       });
     }
+    if (!hoEditing) hoNotify(hoProject, 'new', `პროექტი „${hoProject.name || ''}“: ახალი საკითხი ${hoCode(hoProject, { seq: hoLastSeq })}, გახსნა ${currentUserName}`);
     hoUploadedThisSession = []; cm('hoFormModal');
     showToast(hoEditing ? 'საკითხი შეიცვალა' : 'საკითხი გაიხსნა');
     const keepId = hoEditing ? hoEditing.id : null;
@@ -11201,6 +11217,7 @@ window.hoSetStatus = async s => {
   if (s === 'confirmed' && !confirm('საკითხი დადასტურდება და დაიხურება: კონტრაქტორი მასში ვეღარაფერს დაამატებს. გაგრძელება?')) return;
   try {
     await updateDoc(doc(db, 'projects', hoProjectId, 'handovers', h.id), { status: s, statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry(s, false)] });
+    hoNotify(hoProject, 'status', `პროექტი „${hoProject.name || ''}“: ${hoCode(hoProject, h)} — სტატუსი შეიცვალა → ${HO_LABEL[s]}, ${currentUserName}`, h.createdBy);
     await loadHandovers(); await openHandoverView(h.id);
     showToast('სტატუსი: ' + HO_LABEL[s]);
   } catch (e) { alert('სტატუსის შეცვლა ვერ მოხერხდა: ' + e.message); }
@@ -11232,6 +11249,7 @@ window.hoSendComment = async () => {
     const upd = { commentCount: increment(1), lastCommentAt: serverTimestamp() };
     if (hoIsContractorOf(hoProject) && hoStatusOf(h) === 'rejected') Object.assign(upd, { status: 'current', statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry('current', true)] });   // a new comment of the contractor: the issue is "current" again
     await updateDoc(doc(db, 'projects', hoProjectId, 'handovers', h.id), upd);
+    if (upd.status === 'current') hoNotify(hoProject, 'status', `პროექტი „${hoProject.name || ''}“: ${hoCode(hoProject, h)} — სტატუსი შეიცვალა → მიმდინარე (ახალი კომენტარით), ${currentUserName}`, h.createdBy);
     hoCPhotos = [];
     document.getElementById('hoNewComment').value = '';   // (the form keeps the typed text when the window is redrawn: the sent text must go)
     await loadHandovers(); await openHandoverView(h.id);
@@ -11276,6 +11294,80 @@ async function hoDeleteIssue(id) {
     await loadHandovers();
   } catch (e) { alert('წაშლა ვერ მოხერხდა: ' + e.message); }
 }
+
+// ══ NOTIFICATIONS (the bell): the handover card tells people about a new issue and about a change of its status ══
+// A notification is one small document in the INBOX of its reader: users/{uid}/notifications/{id} { text, pid, kind, read, createdAt, byUid }. It is written by the person who does the action (the page, not a server),
+// for: the author of the issue (a status change), the site managers of the project, and the super-reviewer (to try that it works); the person who did the action gets none.
+// The reader sees a red number on the bell of the top bar; a click opens the list. Notifications older than 30 days are not shown and are removed.
+const NOTIF_DAYS = 30;
+let notifUnsub = null, notifUid = null, notifList = [];
+function hoNotifyRecipients(p, extraUid) {
+  const set = new Set();
+  if (extraUid) set.add(extraUid);
+  projectSiteManagerEntries(p).forEach(e => { if (e.uid) set.add(e.uid); });
+  Object.values(allUsers).forEach(u => { if (SUPER_REVIEWER_EMAILS.includes(u.email)) set.add(u.id); });   // the super-reviewer: for the test
+  set.delete(currentUser.uid);
+  return [...set].filter(uid => !Object.keys(allUsers).length || (allUsers[uid] && allUsers[uid].approved !== false));
+}
+async function hoNotify(p, kind, text, extraUid) {   // it never breaks the action that was done: a failure is only written to the console
+  try {
+    if (!Object.keys(allUsers).length) await loadAllUsers();
+    const to = hoNotifyRecipients(p, extraUid);
+    await Promise.allSettled(to.map(uid => addDoc(collection(db, 'users', uid, 'notifications'), { text, pid: p.id, kind, read: false, byUid: currentUser.uid, createdAt: serverTimestamp() })));
+  } catch (e) { console.warn('notify', e); }
+}
+function notifRender() {
+  const unread = notifList.filter(n => !n.read).length;
+  document.querySelectorAll('.nt-bell .nt-count').forEach(b => { b.textContent = unread > 99 ? '99+' : unread; b.style.display = unread ? 'flex' : 'none'; });
+  const box = document.getElementById('ntPanel'); if (!box || box.style.display === 'none') return;
+  const ago = n => { const d = n.createdAt && n.createdAt.toDate ? n.createdAt.toDate() : new Date(); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  box.innerHTML = `<div class="nt-head"><b>შეტყობინებები</b><button type="button" class="nt-all" onclick="notifMarkAll()">ყველა წაკითხულია</button></div>` +
+    (notifList.length ? notifList.map(n => `<div class="nt-item${n.read ? '' : ' unread'}" onclick="notifOpen('${n.id}')"><div class="nt-dot"></div><div class="nt-body"><div>${esc(n.text)}</div><div class="nt-time">${ago(n)}</div></div>${n.read ? '' : `<button type="button" class="nt-ok" title="წაკითხულად მონიშვნა" onclick="event.stopPropagation();notifMark('${n.id}')">✓</button>`}</div>`).join('') : '<div class="nt-empty">შეტყობინება არ არის</div>');
+}
+window.notifMark = async id => {
+  const n = notifList.find(x => x.id === id); if (!n || n.read || !notifUid) return;
+  n.read = true; notifRender();
+  try { await updateDoc(doc(db, 'users', notifUid, 'notifications', id), { read: true }); } catch (e) { console.warn(e); }
+};
+window.notifMarkAll = async () => {
+  const un = notifList.filter(n => !n.read); un.forEach(n => { n.read = true; }); notifRender();
+  await Promise.allSettled(un.map(n => updateDoc(doc(db, 'users', notifUid, 'notifications', n.id), { read: true })));
+};
+window.notifOpen = id => {
+  const n = notifList.find(x => x.id === id); if (!n) return;
+  notifMark(id); document.getElementById('ntPanel').style.display = 'none';
+  if (n.pid) {   // the handover list of that project
+    ['appScreen', 'reportsScreen', 'handoverScreen'].forEach(s => { const el = document.getElementById(s); if (el) el.style.display = 'none'; });
+    document.getElementById('projectsScreen').style.display = 'block';
+    openHandovers(n.pid);
+  }
+};
+function startNotifications(uid) {
+  if (notifUnsub && notifUid === uid) return;
+  stopNotifications(); notifUid = uid;
+  notifUnsub = onSnapshot(query(collection(db, 'users', uid, 'notifications'), orderBy('createdAt', 'desc'), limit(60)), snap => {
+    const old = Date.now() - NOTIF_DAYS * 24 * 3600 * 1000;
+    notifList = [];
+    snap.docs.forEach(d => {
+      const n = { id: d.id, ...d.data() }, t = n.createdAt && n.createdAt.toDate ? n.createdAt.toDate().getTime() : Date.now();
+      if (t < old) { deleteDoc(d.ref).catch(() => {}); return; }   // older than 30 days: removed
+      notifList.push(n);
+    });
+    notifRender();
+  }, e => console.warn('notifications', e));
+}
+function stopNotifications() { if (notifUnsub) { notifUnsub(); notifUnsub = null; } notifUid = null; notifList = []; notifRender(); }
+// the bell goes into the top bar of every screen
+(() => {
+  document.querySelectorAll('header .header-right').forEach(h => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-hdr nt-bell'; b.title = 'შეტყობინებები'; b.setAttribute('aria-label', 'შეტყობინებები');
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="nt-count" style="display:none">0</span>';
+    b.addEventListener('click', e => { e.stopPropagation(); const p = document.getElementById('ntPanel'); p.style.display = p.style.display === 'none' ? 'block' : 'none'; notifRender(); });
+    h.insertBefore(b, h.firstChild);
+  });
+  const panel = document.createElement('div'); panel.id = 'ntPanel'; panel.style.display = 'none'; document.body.appendChild(panel);
+  document.addEventListener('click', e => { if (!panel.contains(e.target)) panel.style.display = 'none'; });
+})();
 </script>
 <div class="site-footer" id="siteFooter" data-no-i18n><span>developed by <a href="mailto:d.avalishvili@biograpi.ge">David Avalishvili</a></span></div>
 <script>
