@@ -8753,6 +8753,11 @@ document.getElementById('saveIssue').addEventListener('click', async () => {
     }
     for (const url of photosToDeleteOnSave) { try { await deleteObject(storageRef(storage, url)); } catch(e) {} }
     photosToDeleteOnSave = [];
+    if (!stayingDraft) {   // the bell: a new issue (or a draft just made visible), or a changed status
+      const snap = { disc: data.disc, person: data.person, visibility, seqMajor: data.seqMajor, seqMinor: data.seqMinor, status, createdBy: existingIssue ? existingIssue.createdBy : currentUser.uid };
+      if (!editingId || wasDraft) revNotify('new', snap);
+      else if (existingIssue.status !== status) revNotify('status', snap);
+    }
     cm('issueModal'); showToast(editingId?'განახლდა!':'საკითხი დაემატა!');
   } catch(e) { alert('შეცდომა: '+e.message); }
   btn.innerHTML = 'შენახვა'; btn.disabled = false;
@@ -8816,6 +8821,7 @@ async function copyIssueTo(id, msg) {
     };
     await setDoc(newRef, newData);
     try { await updateDoc(doc(db,'projects',currentProjectId), { issueCount: increment(1) }); syncPublicProject(currentProjectId); } catch(e) {}
+    revNotify('new', { disc: newData.disc, person: newData.person, visibility: 'everyone', seqMajor: newData.seqMajor, seqMinor: 0, status: 'active', createdBy: currentUser.uid });
     showToast('დუბლირებულია!');
   } catch(e) { alert('შეცდომა: '+e.message); }
 }
@@ -9039,6 +9045,12 @@ async function sendComment(issueId) {
     renderCommentPhotoThumbs();
     loadComments(issueId);
     markIssueRead(issueId); // don't show my own just-posted comment as "unread" to myself
+    (async () => {   // the bell: the issue's author and everybody who has commented on it
+      const iss = issues[issueId]; if (!iss) return;
+      let who = [];
+      try { who = (await getDocs(collection(db,'projects',currentProjectId,'issues',issueId,'comments'))).docs.map(d => d.data().authorId).filter(Boolean); } catch(e) {}
+      revNotify('comment', iss, who);
+    })();
   } catch(e) {
     alert('კომენტარის დამატება ვერ მოხერხდა: '+e.message);
   }
@@ -11316,6 +11328,54 @@ async function hoNotify(p, kind, text, extraUid) {   // it never breaks the acti
     await Promise.allSettled(to.map(uid => addDoc(collection(db, 'users', uid, 'notifications'), { text, pid: p.id, kind, read: false, byUid: currentUser.uid, createdAt: serverTimestamp() })));
   } catch (e) { console.warn('notify', e); }
 }
+// ── NOTIFICATIONS OF THE REVISION ISSUES (all four sections: review, MEP, DM, interior) ──
+// A new issue / a status change -> everybody connected with the project (below). A new comment -> the issue's author and everybody who has commented on it before.
+// A contractor only gets what is of his own discipline; a draft sends nothing; an issue hidden from contractors ('biograpi') is not sent to them.
+const ntNorm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+function revParticipants(p, issue) {
+  const set = new Set();
+  const add = u => { if (u) set.add(u); };
+  add(p.createdBy); add(p.managerUid); add(p.interiorUid); add(p.qcUid); add(p.mpReviewerUid); add(p.elecReviewerUid);
+  Object.entries(p.members || {}).forEach(([uid, role]) => { if (role === 'design_manager') add(uid); });
+  projectPmEntries(p).forEach(e => add(e.uid));
+  projectSiteManagerEntries(p).forEach(e => add(e.uid));
+  // the contractors: only the company of the issue's discipline (the user's name = the company's name, or the issue's "responsible" name); if none of them is recognised, all the project's contractors (better too many than nobody)
+  if (issue.visibility !== 'biograpi') {
+    const contractorUids = Object.entries(p.members || {}).filter(([, role]) => role === 'contractor').map(([uid]) => uid);
+    const c = p.contractors || {};
+    const company = { arch: [c.arch], struct: [c.struct], mp: [c.mp, c.mep], elec: [c.elec, c.mep], mep: [c.mep, c.mp, c.elec] }[issue.disc] || [];
+    const names = [...company, issue.person].map(ntNorm).filter(Boolean);
+    const same = n => names.some(x => x === n || (n.length >= 3 && x.length >= 3 && (x.includes(n) || n.includes(x))));
+    const mine = contractorUids.filter(uid => { const u = allUsers[uid]; return u && (same(ntNorm(u.name)) || same(ntNorm(u.company))); });
+    (mine.length ? mine : contractorUids).forEach(add);
+  }
+  return set;
+}
+async function ntWrite(pid, kind, text, uids, sec) {   // writes the text into each person's inbox; it never breaks the action that was done
+  try {
+    if (!Object.keys(allUsers).length) await loadAllUsers();
+    const set = new Set(uids);
+    Object.values(allUsers).forEach(u => { if (SUPER_REVIEWER_EMAILS.includes(u.email)) set.add(u.id); });   // the super-reviewer: for the test
+    set.delete(currentUser.uid);
+    const to = [...set].filter(uid => allUsers[uid] && allUsers[uid].approved !== false);
+    await Promise.allSettled(to.map(uid => addDoc(collection(db, 'users', uid, 'notifications'), { text, pid, sec, kind, read: false, byUid: currentUser.uid, createdAt: serverTimestamp() })));
+  } catch (e) { console.warn('notify', e); }
+}
+const REV_STATUS_LABEL = { active: 'აქტიური', closed: 'დასრულებული' };
+// kind: 'new' | 'status' | 'comment'. `issue` = the issue's fields (disc, person, visibility, seqMajor, seqMinor, createdBy, status).
+async function revNotify(kind, issue, extra) {
+  try {
+    const p = currentProjectData; if (!p || !issue || issue.visibility === 'draft') return;
+    if (!Object.keys(allUsers).length) await loadAllUsers();
+    const sec = currentSection, num = formatIssueNum(issue.seqMajor, issue.seqMinor);
+    const head = `პროექტი „${p.name || ''}“ (${SECTION_LABEL[sec] || ''}): `;
+    let uids, text;
+    if (kind === 'new') { uids = revParticipants(p, issue); text = `${head}ახალი საკითხი ${num}, გახსნა ${currentUserName}`; }
+    else if (kind === 'status') { uids = revParticipants(p, issue); text = `${head}საკითხი ${num} — სტატუსი შეიცვალა → ${REV_STATUS_LABEL[issue.status] || issue.status}, ${currentUserName}`; }
+    else { uids = new Set([issue.createdBy, ...(extra || [])]); text = `${head}საკითხზე ${num} ახალი კომენტარი, ${currentUserName}`; if (issue.visibility === 'biograpi') uids = new Set([...uids].filter(u => (p.members || {})[u] !== 'contractor')); }
+    await ntWrite(p.id, kind, text, uids, sec);
+  } catch (e) { console.warn('revNotify', e); }
+}
 function notifRender() {
   const unread = notifList.filter(n => !n.read).length;
   document.querySelectorAll('.nt-bell .nt-count').forEach(b => { b.textContent = unread > 99 ? '99+' : unread; b.style.display = unread ? 'flex' : 'none'; });
@@ -11336,7 +11396,10 @@ window.notifMarkAll = async () => {
 window.notifOpen = id => {
   const n = notifList.find(x => x.id === id); if (!n) return;
   notifMark(id); document.getElementById('ntPanel').style.display = 'none';
-  if (n.pid) {   // the handover list of that project
+  if (n.pid && n.sec) {   // a revision issue: that project's section
+    ['reportsScreen', 'handoverScreen'].forEach(s => { const el = document.getElementById(s); if (el) el.style.display = 'none'; });
+    openProject(n.pid, n.sec);
+  } else if (n.pid) {   // the handover list of that project
     ['appScreen', 'reportsScreen', 'handoverScreen'].forEach(s => { const el = document.getElementById(s); if (el) el.style.display = 'none'; });
     document.getElementById('projectsScreen').style.display = 'block';
     openHandovers(n.pid);
