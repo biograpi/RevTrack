@@ -3561,9 +3561,9 @@ function renderReviewerManagerChart(projects, opts) {
   const narrow = width < 700;
   let rowPitch = 0, logoSize = 0, leftPad = 0, projectFontPx = fontPx;
   if (newLook) {
-    const basePitch = narrow ? 40 : 56, rows = Math.max(projects.length, 1);
+    const basePitch = narrow ? 27 : 35, rows = Math.max(projects.length, 1);
     rowPitch = Math.max(8, Math.min(basePitch, opts.height ? (opts.height - mg.top - mg.bottom) / rows : basePitch));
-    logoSize = rowPitch >= 24 ? Math.min(narrow ? 22 : 30, Math.floor(rowPitch - 8)) : 0;     // too tight for a logo: none
+    logoSize = rowPitch >= 24 ? Math.min(narrow ? 22 : 30, Math.floor(rowPitch - 5)) : 0;     // too tight for a logo: none
     leftPad = logoSize ? logoSize + 8 : 0;
     const baseFont = opts.fontSize || 11;
     projectFontPx = (Math.round(Math.min(narrow ? 12.5 : 14, Math.max(baseFont, rowPitch * 0.5)) * 10) / 10) + 'px';
