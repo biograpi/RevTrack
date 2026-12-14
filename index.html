@@ -3484,8 +3484,11 @@ window.toggleSankeyReviewer = function() {
 // PROJECTS IN ALPHABETICAL ORDER by name — the same order on the project cards and in the diagram, whatever order the database returns them in.
 // (Georgian letters in the Georgian alphabet; numbers as numbers, so "Block 2" comes before "Block 10"; capitals and small letters count the same.)
 const PROJECT_NAME_COLLATOR = new Intl.Collator('ka', { numeric: true, sensitivity: 'base' });
+// NOW BY THE TIME EACH PROJECT WAS ADDED to RevTrack: the oldest first. A project without the date (the oldest ones) counts as the oldest and
+// stands among the others of its kind in alphabetical order; two projects of the same time go alphabetically too.
+const projectCreatedMs = p => { const c = p && p.createdAt; return c ? (c.toMillis ? c.toMillis() : (c.seconds != null ? c.seconds * 1000 : (Date.parse(c) || 0))) : 0; };
 function sortProjectsByName(list) {
-  return [...list].sort((a, b) => PROJECT_NAME_COLLATOR.compare(a.name || '', b.name || '') || String(a.id).localeCompare(String(b.id)));
+  return [...list].sort((a, b) => (projectCreatedMs(a) - projectCreatedMs(b)) || PROJECT_NAME_COLLATOR.compare(a.name || '', b.name || '') || String(a.id).localeCompare(String(b.id)));
 }
 // How wide a piece of text is at a given size (px). The browser's canvas measures it, also when the chart is hidden; where there is no canvas (tests) an estimate.
 function measureLabelWidth(str, px) {
