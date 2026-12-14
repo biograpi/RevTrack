@@ -123,6 +123,8 @@ body{font-family:'Noto Sans Georgian','Inter',sans-serif;background:var(--bg);co
 .project-card.project-card-filled:hover .project-card-creator,
 .project-card.project-card-filled:hover .section-label{color:var(--soft-black)!important}
 .project-card-disabled{cursor:not-allowed;opacity:.55}
+.pc-toggle{position:absolute;top:8px;right:10px;z-index:3;display:flex;align-items:center;cursor:pointer}
+.pc-toggle input{width:16px;height:16px;cursor:pointer;accent-color:var(--primary)}
 .project-card-disabled:hover{animation:none!important}
 .project-card-name{font-size:16px;font-weight:600;color:white;margin-bottom:2px}
 .section-label{font-size:11px;font-weight:500;color:rgba(255,255,255,.55);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px}
@@ -1487,6 +1489,10 @@ body.has-footer .site-footer{display:flex}
           <div class="field s1">
             <label>პროექტის კოდი</label>
             <input id="pCode" placeholder="MZK" style="text-transform:uppercase" maxlength="8">
+          </div>
+          <div class="field s1" id="pOrderRow" style="display:none">
+            <label>ნუმერაცია</label>
+            <input id="pOrder" type="number" min="1" step="1" placeholder="—">
           </div>
           <div class="field s2">
             <label>GBA (მ²)</label>
@@ -3484,11 +3490,15 @@ window.toggleSankeyReviewer = function() {
 // PROJECTS IN ALPHABETICAL ORDER by name — the same order on the project cards and in the diagram, whatever order the database returns them in.
 // (Georgian letters in the Georgian alphabet; numbers as numbers, so "Block 2" comes before "Block 10"; capitals and small letters count the same.)
 const PROJECT_NAME_COLLATOR = new Intl.Collator('ka', { numeric: true, sensitivity: 'base' });
-// NOW BY THE TIME EACH PROJECT WAS ADDED to RevTrack: the oldest first. A project without the date (the oldest ones) counts as the oldest and
-// stands among the others of its kind in alphabetical order; two projects of the same time go alphabetically too.
-const projectCreatedMs = p => { const c = p && p.createdAt; return c ? (c.toMillis ? c.toMillis() : (c.seconds != null ? c.seconds * 1000 : (Date.parse(c) || 0))) : 0; };
+// THE PROJECTS' ORDER: by the number the admin / super-reviewer gave each one in the project panel (1, 2, 3 ...); the projects without a number come after
+// them, in alphabetical order (Georgian letters in the Georgian alphabet; numbers as numbers, so "Block 2" comes before "Block 10").
+const projectOrderNo = p => (p && typeof p.order === 'number' && Number.isFinite(p.order)) ? p.order : Infinity;
 function sortProjectsByName(list) {
-  return [...list].sort((a, b) => (projectCreatedMs(a) - projectCreatedMs(b)) || PROJECT_NAME_COLLATOR.compare(a.name || '', b.name || '') || String(a.id).localeCompare(String(b.id)));
+  return [...list].sort((a, b) => {
+    const oa = projectOrderNo(a), ob = projectOrderNo(b);
+    if (oa !== ob) return oa < ob ? -1 : 1;
+    return PROJECT_NAME_COLLATOR.compare(a.name || '', b.name || '') || String(a.id).localeCompare(String(b.id));
+  });
 }
 // How wide a piece of text is at a given size (px). The browser's canvas measures it, also when the chart is hidden; where there is no canvas (tests) an estimate.
 function measureLabelWidth(str, px) {
@@ -6247,6 +6257,14 @@ function devFillCardLine(pid, stages) {
   el.textContent = !n ? 'გეგმა ჯერ არ არის' : n.notStarted ? 'პროექტი ჯერ არ დაწყებულა' : `ფაქტი ${devFmtP(n.actual)} · გეგმა ${devFmtP(n.plan)}`;
 }
 
+window.pcToggle = async (pid, key, on) => {   // switches one card of the project on / off, then draws the cards again
+  try {
+    const cur = new Set(Array.isArray(currentProjectData && currentProjectData.disabledCards) ? currentProjectData.disabledCards : []);
+    if (on) cur.delete(key); else cur.add(key);
+    await updateDoc(doc(db, 'projects', pid), { disabledCards: [...cur] });
+    await showProjectSections(pid);
+  } catch (e) { console.warn(e); showToast('ვერ შეინახა'); }
+};
 window.showProjectSections = async function(pid) {
   const myNav = ++navToken;
   sectionsViewProjectId = pid;
@@ -6326,7 +6344,7 @@ window.showProjectSections = async function(pid) {
         ${(() => { const rv = projectMepReviewers(p); const lines = []; if (rv.mp) lines.push('MP რევიზორი: ' + rv.mp); if (rv.elec) lines.push('Electrical რევიზორი: ' + rv.elec); if (!lines.length && rv.legacy) lines.push('MEP რევიზორი: ' + rv.legacy); return lines.map(t => `<div class="project-card-creator">${esc(t)}</div>`).join(''); })()}
       </div>
     </div>
-    <div class="project-card project-card-filled${hasIfc?'':' project-card-disabled'}" ${cardStyle} ${hasIfc?`onclick="openIfcViewer('${pid}')"`:''}>
+    <div class="project-card project-card-filled${hasIfc?'':' project-card-disabled'}" data-ckey="ifc" ${cardStyle} ${hasIfc?`onclick="openIfcViewer('${pid}')"`:''}>
       <div class="project-card-body">
         <div class="project-card-name">IFC viewer</div>
         ${hasIfc ? `
@@ -6377,6 +6395,23 @@ window.showProjectSections = async function(pid) {
     </div>` : ''}
   `;
   grid.style.display = 'grid';
+  {   // SWITCHING A CARD OFF (an admin / the super-reviewer, with the tick on the card): the card is faded and cannot be opened, shows no count, and nothing is counted or sent for it
+    const off = new Set(Array.isArray(p.disabledCards) ? p.disabledCards : []);
+    const KEYS = { openIfcViewer: 'ifc', openReports: 'reports', openQualityReports: 'quality', openHandovers: 'handover', openDevelopment: 'development', openBc: 'bc' };
+    grid.querySelectorAll('.project-card').forEach(card => {
+      let key = card.dataset.ckey;
+      if (!key) { const m = (card.getAttribute('onclick') || '').match(/^\s*(\w+)\('[^']*'(?:,\s*'(\w+)')?\)/); if (m) key = m[2] || KEYS[m[1]]; }
+      if (!key) return;
+      card.dataset.ckey = key;
+      if (off.has(key)) { card.classList.add('project-card-disabled'); card.removeAttribute('onclick'); const cnt = card.querySelector('.project-card-count'); if (cnt) cnt.remove(); }
+      if (isAdminLike()) {
+        const lab = document.createElement('label'); lab.className = 'pc-toggle'; lab.title = 'ბარათის ჩართვა / გამორთვა'; lab.onclick = e => e.stopPropagation();
+        const box = document.createElement('input'); box.type = 'checkbox'; box.checked = !off.has(key);
+        box.onchange = () => pcToggle(pid, key, box.checked);
+        lab.appendChild(box); card.appendChild(lab);
+      }
+    });
+  }
   if (canReadDevelopment()) getDoc(doc(db,'projects',pid,'development','main')).then(sn => devFillCardLine(pid, sn.exists() ? (sn.data().stages || []).map(devCleanStage) : [])).catch(() => { const e = document.getElementById('pdev-line'); if (e) e.textContent = 'გრაფიკი'; });
   if (canReadBc()) getDoc(doc(db,'projects',pid,'buildContractors','main')).then(sn => bcFillCardLine(sn.exists() ? bcCleanDirections(sn.data().directions) : [])).catch(() => { const e = document.getElementById('pbc-line'); if (e) e.textContent = ''; });
   if (canReadReports()) {   // the two cards count the same collection: quality reports (type 'quality') in "ხარისხის ოქმები", all the others (also the old ones without a type) in the Report card
@@ -6719,6 +6754,7 @@ function setupActivityChart(pid, reviewerName, managerName) {
 
   const unsubFns = [];
   for (const sec of ['review','mep','internal','interior']) {
+    if (((currentProjectData && currentProjectData.disabledCards) || []).includes(sec)) continue;   // a switched-off card is not counted
     const visStates = visibilityStatesFor(sec);
     const q = query(collection(db,'projects',pid,'issues'), where('section','==',sec), where('visibility','in',visStates));
     const unsub = onSnapshot(q, snap => {
@@ -7720,6 +7756,7 @@ window.downloadActivityWallpaper = async function() {
 async function loadProjectActivityRaw(project) {
   const issues = [];
   for (const sec of ['review', 'mep', 'internal', 'interior']) {
+    if ((project.disabledCards || []).includes(sec)) continue;   // a switched-off card is not counted
     const snap = await getDocs(query(collection(db,'projects',project.id,'issues'), where('section','==',sec), where('visibility','in',visibilityStatesFor(sec))));
     snap.forEach(d => {
       const x = d.data();
@@ -10519,6 +10556,8 @@ async function openProjectModal(pid) {
   const pd = pid ? currentProjectData : {};
   document.getElementById('pName').value = pd.name||'';
   document.getElementById('pCode').value = pd.code||'';
+  document.getElementById('pOrder').value = typeof pd.order === 'number' ? pd.order : '';   // the place in the list of projects (the admin / super-reviewer only)
+  document.getElementById('pOrderRow').style.display = (pid && isAdminLike()) ? '' : 'none';
   document.getElementById('pDesc').value = pd.desc||'';
   document.getElementById('pAddress').value = pd.address||'';
   pendingProjectLogo = pd.logo || ''; renderProjectLogoPreview();
@@ -10794,6 +10833,10 @@ async function saveProjectData(pid) {
     ...reviewerFields('elec', 'pElecReviewerUser', 'pElecReviewerName'),
     mepReviewer: document.getElementById('pMepReviewer').value.trim(), // the old single MEP reviewer text (emptied once moved)
     updatedAt: serverTimestamp() };
+  if (pid && isAdminLike()) {   // the number of the project in the list: empty = none (then it stands among the unnumbered, alphabetically)
+    const on = document.getElementById('pOrder').value.trim();
+    data.order = (on !== '' && Number.isFinite(Number(on)) && Number(on) >= 1) ? Math.floor(Number(on)) : null;
+  }
   if (pid && isAdminLike()) {   // the reviewer of the project (only an admin / the super-reviewer may change who it is)
     const ru = document.getElementById('pReviewer').value;
     if (ru && ru !== currentProjectData.createdBy) { data.createdBy = ru; data.createdByName = allUsers[ru] ? (allUsers[ru].name || allUsers[ru].email) : currentProjectData.createdByName; }
@@ -11326,6 +11369,7 @@ function hoNotifyRecipients(p, extraUid) {
 }
 async function hoNotify(p, kind, text, extraUid) {   // it never breaks the action that was done: a failure is only written to the console
   try {
+    if ((p.disabledCards || []).includes('handover')) return;   // a switched-off card sends nothing
     if (!Object.keys(allUsers).length) await loadAllUsers();
     const to = hoNotifyRecipients(p, extraUid);
     await Promise.allSettled(to.map(uid => addDoc(collection(db, 'users', uid, 'notifications'), { text, pid: p.id, kind, read: false, byUid: currentUser.uid, createdAt: serverTimestamp() })));
@@ -11369,6 +11413,7 @@ const REV_STATUS_LABEL = { active: 'აქტიური', closed: 'დას�
 async function revNotify(kind, issue, extra) {
   try {
     const p = currentProjectData; if (!p || !issue || issue.visibility === 'draft') return;
+    if ((p.disabledCards || []).includes(currentSection)) return;   // a switched-off card sends nothing
     if (!Object.keys(allUsers).length) await loadAllUsers();
     const sec = currentSection, num = formatIssueNum(issue.seqMajor, issue.seqMinor);
     const head = `პროექტი „${p.name || ''}“ (${SECTION_LABEL[sec] || ''}): `;
