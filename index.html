@@ -2015,7 +2015,7 @@ body.has-footer .site-footer{display:flex}
 "ლოგო (SVG)": "Logo (SVG)",
 "ფაილის არჩევა": "Choose a file",
 "ატვირთული ლოგო. დიაგრამაზე ის ღია კრემისფრად ჩანს (მხოლოდ მისი ფორმა, ფერები არა)": "Uploaded logo. On the diagram it is shown in light cream (only its shape, not its colours)",
-"ლოგო ჯერ არ არის ატვირთული: დიაგრამაზე ჩანს სტანდარტული (სპირალი). SVG, მაქსიმუმ 100 კბ. ლოგო ღია კრემისფრად გამოჩნდება (მხოლოდ მისი ფორმა)": "No logo uploaded yet: the diagram shows the standard one (the spiral). SVG, at most 100 KB. The logo is shown in light cream (only its shape)",
+"ლოგო ჯერ არ არის ატვირთული: ჩანს მხოლოდ პროექტის სახელი. SVG, მაქსიმუმ 100 კბ. ლოგო ღია კრემისფრად გამოჩნდება (მხოლოდ მისი ფორმა)": "No logo uploaded yet: only the project's name is shown. SVG, at most 100 KB. The logo is shown in light cream (only its shape)",
 "აირჩიე SVG ფაილი": "Choose an SVG file",
 "ფაილი SVG არ არის": "The file is not an SVG",
 "SVG-ში აკრძალული შიგთავსია (სკრიპტი ან ჩაშენებული ელემენტი). გამოიყენე სუფთა SVG": "The SVG contains forbidden content (a script or an embedded element). Use a clean SVG",
@@ -3899,9 +3899,9 @@ function renderReviewerManagerChart(projects, opts) {
 
   // The project's logo in its square, to the left of the project's bar — no plate behind it: the logo is drawn in the light cream of the text on the dark
   // background (dark ink on the white of the PDF), whatever colours the SVG file has: only its shape counts (it is part of the project's node, so a click or a hover works on it too).
-  if (newLook && logoSize) node.filter(isProject).each(function(d) {
+  if (newLook && logoSize) node.filter(d => isProject(d) && d.logo).each(function(d) {   // (a project without its own logo shows only its name)
     const cy = (d.y0 + d.y1) / 2;
-    d3.select(this).append('image').attr('class', 'project-logo').attr('href', d.logo || DEFAULT_PROJECT_LOGO).attr('filter', 'url(#project-logo-ink)')
+    d3.select(this).append('image').attr('class', 'project-logo').attr('href', d.logo).attr('filter', 'url(#project-logo-ink)')
       .attr('x', mg.left).attr('y', cy - logoSize / 2).attr('width', logoSize).attr('height', logoSize).attr('preserveAspectRatio', 'xMidYMid meet');
   });
 
@@ -4129,10 +4129,10 @@ function renderForceGraph(projects) {
   const node = zoomLayer.append('g').selectAll('g').data(nodes).join('g').attr('class', d => 'fg-node' + (d.type === 'project' ? ' fg-project' : '')).attr('data-node-id', d => d.id);
   node.append('title').text(d => d.type === 'project' ? d.name : `${d.full || d.name} · ${tr(FG_LABEL[d.type])}${d.count > 1 ? ` · ${d.count} ${tr('პროექტი')}` : ''}`);
   node.append('circle').attr('r', d => d.r).attr('fill', d => d.color).attr('fill-opacity', d => d.type === 'project' ? 0.95 : 0.9).attr('stroke', 'rgba(255,255,255,.35)').attr('stroke-width', d => d.type === 'project' ? 1.5 : 1);
-  node.filter(d => d.type === 'project').append('image').attr('class', 'project-logo').attr('href', d => d.logo || DEFAULT_PROJECT_LOGO).attr('filter', 'url(#fg-logo-ink)').attr('preserveAspectRatio', 'xMidYMid meet')
+  node.filter(d => d.type === 'project' && d.logo).append('image').attr('class', 'project-logo').attr('href', d => d.logo).attr('filter', 'url(#fg-logo-ink)').attr('preserveAspectRatio', 'xMidYMid meet')
     .attr('x', d => -d.r * 0.66).attr('y', d => -d.r * 0.66).attr('width', d => d.r * 1.32).attr('height', d => d.r * 1.32);
-  // the names of the people and companies, under their circles (a project has its logo only: its name is the tooltip)
-  node.filter(d => d.type !== 'project').append('text').attr('class', 'fg-label').attr('text-anchor', 'middle').attr('fill', 'rgba(255,255,255,.82)').attr('font-size', 9.5)
+  // the names of the people and companies, under their circles (a project has its logo only: its name is the tooltip); a project WITHOUT a logo shows its name there too
+  node.filter(d => d.type !== 'project' || !d.logo).append('text').attr('class', 'fg-label').attr('text-anchor', 'middle').attr('fill', 'rgba(255,255,255,.82)').attr('font-size', 9.5)
     .attr('font-family', "'Noto Sans Georgian','Inter',sans-serif")
     .attr('paint-order', 'stroke').attr('stroke', '#1a1120').attr('stroke-width', 2.5).attr('stroke-linejoin', 'round')
     .each(function(d) { const t = d3.select(this), y0 = d.r + 10; fgLines(d).forEach((line, i) => t.append('tspan').attr('x', 0).attr('y', y0 + i * 10.5).text(line)); });
@@ -4230,7 +4230,7 @@ function renderTbilisiMap(projects) {
     txt.attr('x', d.left ? -(R + 8) : R + 8).attr('text-anchor', d.left ? 'end' : 'start');
     const rect = g.insert('rect', 'text').attr('class', 'tb-pill').attr('y', -R).attr('height', 2 * R).attr('rx', R).attr('fill', '#000').attr('stroke', WINE).attr('stroke-width', 1.6)
       .attr('x', -R).attr('width', 2 * R);
-    g.insert('image').attr('class', 'tb-logo').attr('href', (typeof d.p.logo === 'string' && d.p.logo) ? d.p.logo : DEFAULT_PROJECT_LOGO).attr('filter', 'url(#tb-logo-ink)').attr('preserveAspectRatio', 'xMidYMid meet').attr('x', -R * .56).attr('y', -R * .56).attr('width', R * 1.12).attr('height', R * 1.12).attr('pointer-events', 'none');
+    if (typeof d.p.logo === 'string' && d.p.logo) g.insert('image').attr('class', 'tb-logo').attr('href', d.p.logo).attr('filter', 'url(#tb-logo-ink)').attr('preserveAspectRatio', 'xMidYMid meet').attr('x', -R * .56).attr('y', -R * .56).attr('width', R * 1.12).attr('height', R * 1.12).attr('pointer-events', 'none');
     const walk = walkLayer.append('path').attr('d', path(d3.geoCircle().center([d.ll.lng, d.ll.lat]).radius(walkDeg).precision(1)())).attr('fill', 'none').attr('stroke', WINE).attr('stroke-width', 1).attr('stroke-dasharray', '4 4').attr('stroke-opacity', .75);   // always there, wine-coloured; the project's colour on hover
     g.on('mouseenter', function() {
       walk.transition().duration(180).attr('stroke', d.color).attr('stroke-opacity', 1);
@@ -4883,9 +4883,9 @@ var sankeyGen = d3.sankey().nodeId(function(d) { return d.id; }).nodeWidth(14).n
     .attr('height', function(d) { return Math.max(1, d.y1 - d.y0); }).attr('width', function(d) { return d.x1 - d.x0; })
     .attr('fill', function(d) { return d.color; }).append('title').text(function(d) { return d.full || d.name; });
   // The project's logo in its square, left of the project's bar (part of the project's node): no plate, drawn in light cream, only its shape.
-  node.filter(function(d) { return d.id.indexOf('p:') === 0; }).each(function(d) {
+  node.filter(function(d) { return d.id.indexOf('p:') === 0 && d.logo; }).each(function(d) {   // (a project without its own logo shows only its name)
     var cy = (d.y0 + d.y1) / 2;
-    d3.select(this).append('image').attr('class', 'project-logo').attr('href', d.logo || DEFAULT_LOGO).attr('filter', 'url(#project-logo-ink)')
+    d3.select(this).append('image').attr('class', 'project-logo').attr('href', d.logo).attr('filter', 'url(#project-logo-ink)')
       .attr('x', 1).attr('y', cy - logoSize / 2).attr('width', logoSize).attr('height', logoSize).attr('preserveAspectRatio', 'xMidYMid meet');
   });
 
@@ -5247,8 +5247,8 @@ async function showProjects() {
       // Logos temporarily disabled — sizes didn't match design standards yet.
       // Re-enable by restoring the PROJECT_LOGOS lookup once exact SVGs are ready.
       // The project's logo (its own, or the Biograpi spiral) in light cream in front of the name. Only a real SVG picture is accepted as the logo.
-      const logoSrc = (typeof p.logo === 'string' && p.logo.startsWith('data:image/svg+xml')) ? p.logo : DEFAULT_PROJECT_LOGO;
-      const nameHtml = `<div class="project-card-title"><span class="project-card-mark" aria-hidden="true" style="--logo:${esc(cssUrl(logoSrc))}"></span><div class="project-card-name">${esc(p.name)}</div></div>`;
+      const hasOwnLogo = typeof p.logo === 'string' && p.logo.startsWith('data:image/svg+xml'), logoSrc = hasOwnLogo ? p.logo : '';   // (no logo of its own: only the name)
+      const nameHtml = `<div class="project-card-title">${hasOwnLogo ? `<span class="project-card-mark" aria-hidden="true" style="--logo:${esc(cssUrl(logoSrc))}"></span>` : ''}<div class="project-card-name">${esc(p.name)}</div></div>`;
       html += `<div class="project-card project-card-bare project-card-pill" ${cardStyle} onclick="showProjectSections('${p.id}')">
         <div class="project-card-body">
           ${nameHtml}
@@ -6313,7 +6313,7 @@ window.showProjectSections = async function(pid) {
   grid.innerHTML = `
     <div class="section-bar">
       <div class="section-back" onclick="showProjects()">← პროექტები</div>
-      <div class="section-title" data-no-i18n title="${esc(p.name)}"><svg class="section-title-mark" viewBox="0 0 30 30" aria-hidden="true"><image href="${esc((typeof p.logo === 'string' && p.logo.startsWith('data:image/svg+xml')) ? p.logo : DEFAULT_PROJECT_LOGO)}" filter="url(#project-card-ink)" x="0" y="0" width="30" height="30" preserveAspectRatio="xMidYMid meet"/></svg><span>${esc(p.name)}</span></div>
+      <div class="section-title" data-no-i18n title="${esc(p.name)}">${(typeof p.logo === 'string' && p.logo.startsWith('data:image/svg+xml')) ? `<svg class="section-title-mark" viewBox="0 0 30 30" aria-hidden="true"><image href="${esc(p.logo)}" filter="url(#project-card-ink)" x="0" y="0" width="30" height="30" preserveAspectRatio="xMidYMid meet"/></svg>` : ''}<span>${esc(p.name)}</span></div>
       ${canManage?`<div class="section-back" onclick="openProjectModal('${pid}')">⚙ პროექტის მართვა</div>`:'<span></span>'}
     </div>
     <div class="project-card project-card-filled" ${cardStyle} onclick="openProject('${pid}','review')">
@@ -10391,8 +10391,8 @@ let pendingProjectLogo = '';   // '' = the project has no logo of its own: the d
 const PROJECT_LOGO_MAX_BYTES = 100 * 1024;
 function renderProjectLogoPreview() {
   // the same look as on the diagram: the dark background of the chart and the logo in light cream, only its shape
-  document.getElementById('pLogoPreview').innerHTML = `<svg viewBox="0 0 40 40"><defs><filter id="pLogoInk" color-interpolation-filters="sRGB"><feFlood flood-color="#f1eece" result="ink"/><feComposite in="ink" in2="SourceGraphic" operator="in"/></filter></defs><image href="${esc(pendingProjectLogo || DEFAULT_PROJECT_LOGO)}" filter="url(#pLogoInk)" x="0" y="0" width="40" height="40" preserveAspectRatio="xMidYMid meet"/></svg>`;
-  document.getElementById('pLogoHint').textContent = pendingProjectLogo ? 'ატვირთული ლოგო. დიაგრამაზე ის ღია კრემისფრად ჩანს (მხოლოდ მისი ფორმა, ფერები არა)' : 'ლოგო ჯერ არ არის ატვირთული: დიაგრამაზე ჩანს სტანდარტული (სპირალი). SVG, მაქსიმუმ 100 კბ. ლოგო ღია კრემისფრად გამოჩნდება (მხოლოდ მისი ფორმა)';
+  document.getElementById('pLogoPreview').innerHTML = `<svg viewBox="0 0 40 40"><defs><filter id="pLogoInk" color-interpolation-filters="sRGB"><feFlood flood-color="#f1eece" result="ink"/><feComposite in="ink" in2="SourceGraphic" operator="in"/></filter></defs>${pendingProjectLogo ? `<image href="${esc(pendingProjectLogo)}" filter="url(#pLogoInk)" x="0" y="0" width="40" height="40" preserveAspectRatio="xMidYMid meet"/>` : ''}</svg>`;
+  document.getElementById('pLogoHint').textContent = pendingProjectLogo ? 'ატვირთული ლოგო. დიაგრამაზე ის ღია კრემისფრად ჩანს (მხოლოდ მისი ფორმა, ფერები არა)' : 'ლოგო ჯერ არ არის ატვირთული: ჩანს მხოლოდ პროექტის სახელი. SVG, მაქსიმუმ 100 კბ. ლოგო ღია კრემისფრად გამოჩნდება (მხოლოდ მისი ფორმა)';
   document.getElementById('btnClearLogo').style.display = pendingProjectLogo ? '' : 'none';
 }
 document.getElementById('pLogoFile').addEventListener('change', async e => {
