@@ -9127,24 +9127,72 @@ window.deleteCommentHandler = async (issueId, commentId) => {
     else alert('შეცდომა: '+e.message);
   }
 };
-window.startEditComment = (issueId, commentId) => {
+// EDITING A COMMENT: the text and the pictures. The pictures of the comment are shown with a ✕ each and a "+ სურათი" button; a picture added here is uploaded at once (and removed again if the editing is cancelled),
+// a picture taken off is deleted from the storage only after "შენახვა" has been saved. A comment may have no text if at least one picture stays.
+const ceState = {};   // commentId -> { photos: [urls now in the box], orig: [urls the comment had], added: [urls uploaded in this editing], busy: number }
+function ceRenderThumbs(commentId) {
+  const st = ceState[commentId], box = document.getElementById(`cethumbs-${commentId}`);
+  if (!st || !box) return;
+  box.innerHTML = st.photos.map((url, i) => `<div class="photo-thumb"><img src="${esc(url)}" onclick="window.open(this.src,'_blank')"><button type="button" class="photo-rm" data-i="${i}">✕</button></div>`).join('');
+  box.querySelectorAll('.photo-rm').forEach(btn => btn.addEventListener('click', e => { e.stopPropagation(); st.photos.splice(+btn.dataset.i, 1); ceRenderThumbs(commentId); }));
+}
+window.startEditComment = async (issueId, commentId) => {
   const textEl = document.getElementById(`ctext-${commentId}`);
   if (!textEl) return;
   const original = textEl.textContent;
+  let photos = [];
+  try { const sn = await getDoc(doc(db,'projects',currentProjectId,'issues',issueId,'comments',commentId)); photos = (sn.exists() && Array.isArray(sn.data().photos)) ? sn.data().photos.slice() : []; } catch(e) {}
+  ceState[commentId] = { issueId, photos: photos.slice(), orig: photos.slice(), added: [], busy: 0 };
+  // (the photo gallery under the text is replaced by the editing thumbnails while editing)
+  const gal = textEl.parentElement.querySelector('.photo-gallery'); if (gal) gal.style.display = 'none';
   textEl.innerHTML = `
     <textarea id="cedit-${commentId}" style="width:100%;min-height:60px;font-family:inherit;font-size:13px;padding:6px;border:1px solid var(--rule);border-radius:var(--r)">${esc(original)}</textarea>
-    <div style="display:flex;gap:6px;margin-top:6px">
+    <div id="cethumbs-${commentId}" class="photo-thumbs" style="margin-top:6px"></div>
+    <div style="display:flex;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap">
+      <label class="btn-secondary" style="padding:5px 11px;font-size:12px;cursor:pointer">+ სურათი<input type="file" accept="image/*" multiple style="display:none" onchange="ceAddPhotos('${commentId}', this)"></label>
       <button class="btn-primary" style="padding:5px 11px;font-size:12px" onclick="saveEditComment('${issueId}','${commentId}')">შენახვა</button>
-      <button class="btn-secondary" style="padding:5px 11px;font-size:12px" onclick="loadComments('${issueId}')">გაუქმება</button>
+      <button class="btn-secondary" style="padding:5px 11px;font-size:12px" onclick="cancelEditComment('${issueId}','${commentId}')">გაუქმება</button>
     </div>`;
+  ceRenderThumbs(commentId);
   document.getElementById(`cedit-${commentId}`).focus();
 };
+window.ceAddPhotos = async (commentId, input) => {
+  const st = ceState[commentId], files = Array.from(input.files || []); input.value = '';
+  if (!st) return;
+  const box = document.getElementById(`cethumbs-${commentId}`);
+  for (const file of files) {
+    if (!file || !file.type || !file.type.startsWith('image/')) continue;
+    const spin = document.createElement('div'); spin.className = 'photo-thumb uploading'; spin.innerHTML = '<div class="photo-spin"><span class="spinner-dark"></span></div>';
+    if (box) box.appendChild(spin);
+    st.busy++;
+    try {
+      const blob = await compressImage(file);
+      const path = `projects/${currentProjectId}/issues/${currentEditIssueOfComment(commentId)}/comments/${Date.now()}_${Math.random().toString(36).slice(2,8)}.jpg`;
+      const ref = storageRef(storage, path);
+      await uploadBytes(ref, blob, { contentType: 'image/jpeg' });
+      const url = await getDownloadURL(ref);
+      st.photos.push(url); st.added.push(url);
+    } catch(e) { alert(uploadErrorText(e)); }
+    finally { st.busy--; spin.remove(); ceRenderThumbs(commentId); }
+  }
+};
+const currentEditIssueOfComment = commentId => (ceState[commentId] && ceState[commentId].issueId) || '';
+window.cancelEditComment = async (issueId, commentId) => {
+  const st = ceState[commentId];
+  if (st && st.busy > 0) { alert('სურათი ჯერ იტვირთება — დაელოდე ატვირთვის დასრულებას.'); return; }
+  if (st) for (const url of st.added) { try { await deleteObject(storageRef(storage, url)); } catch(e) {} }   // (uploaded in this editing, never saved: removed again)
+  delete ceState[commentId];
+  loadComments(issueId);
+};
 window.saveEditComment = async (issueId, commentId) => {
-  const ta = document.getElementById(`cedit-${commentId}`);
+  const ta = document.getElementById(`cedit-${commentId}`), st = ceState[commentId] || { photos: [], orig: [], added: [], busy: 0 };
+  if (st.busy > 0) { alert('სურათი ჯერ იტვირთება — დაელოდე ატვირთვის დასრულებას და მერე შეინახე.'); return; }
   const newText = ta.value.trim();
-  if (!newText) { alert('კომენტარი ცარიელი ვერ იქნება'); return; }
+  if (!newText && !st.photos.length) { alert('კომენტარი ცარიელი ვერ იქნება'); return; }
   try {
-    await updateDoc(doc(db,'projects',currentProjectId,'issues',issueId,'comments',commentId), {text: newText, editedAt: serverTimestamp()});
+    await updateDoc(doc(db,'projects',currentProjectId,'issues',issueId,'comments',commentId), {text: newText, photos: st.photos, editedAt: serverTimestamp()});
+    for (const url of st.orig.filter(u => !st.photos.includes(u))) { try { await deleteObject(storageRef(storage, url)); } catch(e) {} }   // (the pictures taken off go from the storage only now that the comment is saved)
+    delete ceState[commentId];
     loadComments(issueId);
   } catch(e) {
     if (e && e.code === 'permission-denied') { alert(COMMENT_WINDOW_MSG); loadComments(issueId); }
@@ -11820,7 +11868,11 @@ async function rfNotify(kind, h, before) {
     const p = rfProject; if (!p || (p.disabledCards || []).includes('rfi')) return;
     const num = rfCode(p, h), head = `პროექტი „${p.name || ''}“ (RFI): `;
     const staff = new Set();
-    [p.createdBy, rfDiscOf(h) === 'mp' ? p.mpReviewerUid : null, rfDiscOf(h) === 'elec' ? p.elecReviewerUid : null].forEach(u => { if (u) staff.add(u); });
+    // the reviewers of the question's discipline: architecture / structure -> the project's reviewer; MP -> the MP reviewer; Electrical -> the Electrical reviewer; any other discipline -> all of them
+    // (so an MEP reviewer never gets an architecture question)
+    const dsc = rfDiscOf(h);
+    const rv = dsc === 'arch' || dsc === 'struct' ? [p.createdBy] : dsc === 'mp' ? [p.mpReviewerUid] : dsc === 'elec' ? [p.elecReviewerUid] : [p.createdBy, p.mpReviewerUid, p.elecReviewerUid];
+    rv.forEach(u => { if (u) staff.add(u); });
     projectSiteManagerEntries(p).forEach(e => { if (e.uid) staff.add(e.uid); });
     projectPmEntries(p).forEach(e => { if (e.uid) staff.add(e.uid); });
     let uids, text;
@@ -11987,10 +12039,9 @@ const ntNorm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
 function revParticipants(p, issue) {
   const set = new Set();
   const add = u => { if (u) set.add(u); };
-  add(p.createdBy); add(p.managerUid); add(p.interiorUid); add(p.qcUid); add(p.mpReviewerUid); add(p.elecReviewerUid);
-  Object.entries(p.members || {}).forEach(([uid, role]) => { if (role === 'design_manager') add(uid); });
-  projectPmEntries(p).forEach(e => add(e.uid));
-  projectSiteManagerEntries(p).forEach(e => add(e.uid));
+  // THE RULE: the Biograpi side (reviewers, design managers, interior, quality, PMs, site managers) gets a revision issue only as its AUTHOR (a status change of his own issue; a comment on it: see revNotify),
+  // never as a general "something happened in the project"; the PMs and the site managers get nothing of the revision issues at all (only the RFI and the handover). The contractors get the new issues and the status changes.
+  add(issue.createdBy);
   // the contractors: only the company of the issue's discipline (the user's name = the company's name, or the issue's "responsible" name); if none of them is recognised, all the project's contractors (better too many than nobody)
   if (issue.visibility !== 'biograpi') {
     const contractorUids = Object.entries(p.members || {}).filter(([uid, role]) => role === 'contractor' && !(allUsers[uid] && allUsers[uid].builderContractor === true)).map(([uid]) => uid);   // (a builder-contractor gets no revision notifications)
@@ -12026,6 +12077,8 @@ async function revNotify(kind, issue, extra) {
     if (kind === 'new') { uids = revParticipants(p, issue); text = `${head}ახალი საკითხი ${num}, გახსნა ${currentUserName}`; }
     else if (kind === 'status') { uids = revParticipants(p, issue); text = `${head}საკითხი ${num} — სტატუსი შეიცვალა → ${REV_STATUS_LABEL[issue.status] || issue.status}, ${currentUserName}`; }
     else { uids = new Set([issue.createdBy, ...(extra || [])]); text = `${head}საკითხზე ${num} ახალი კომენტარი, ${currentUserName}`; if (issue.visibility === 'biograpi') uids = new Set([...uids].filter(u => (p.members || {})[u] !== 'contractor')); }
+    const noRev = new Set([...projectPmEntries(p), ...projectSiteManagerEntries(p)].map(e => e.uid).filter(Boolean));   // the PMs and the site managers get nothing of the revision issues
+    uids = new Set([...uids].filter(u => !noRev.has(u)));
     await ntWrite(p.id, kind, text, uids, sec);
   } catch (e) { console.warn('revNotify', e); }
 }
