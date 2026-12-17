@@ -374,6 +374,9 @@ select.fsel{border:1px solid var(--rule);border-radius:var(--r);padding:7px 9px;
 .ho-grid-row{display:grid;grid-template-columns:130px 160px 80px 90px minmax(140px,1fr) 130px 150px 46px;align-items:center;gap:10px;padding:0 8px;min-height:44px}
 .ho-grid-row>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ho-scroll .issue-header-row,.ho-scroll #hoTbody{min-width:900px}
+.rf-grid-row{display:grid;grid-template-columns:130px 190px minmax(160px,1fr) 130px 150px 46px;align-items:center;gap:10px;padding:0 8px;min-height:44px}
+.rf-grid-row>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rf-scroll .issue-header-row,.rf-scroll #rfTbody{min-width:820px}
 .issue-row.ho-current{background:#e4f1fb}.issue-row.ho-current:hover{background:#d3e8f7}
 .issue-row.ho-confirmed{background:var(--ok-lo)}.issue-row.ho-confirmed:hover{background:#c9edd6}
 .issue-row.ho-rejected{background:#fde4e4}.issue-row.ho-rejected:hover{background:#fbd0d0}
@@ -1165,6 +1168,98 @@ body.has-footer .site-footer{display:flex}
       <button class="btn-secondary" id="btnHoViewEdit" style="display:none">✎ რედაქტირება</button>
       <button class="btn-secondary" id="btnHoViewDelete" style="display:none;color:var(--warn)">🗑 წაშლა</button>
       <button class="btn-secondary" onclick="hoViewClose()">დახურვა</button>
+    </div>
+  </div>
+</div>
+
+<div id="rfiScreen" style="display:none">
+<header>
+  <div class="header-left">
+    <span class="header-logo" id="btnRfBackLogo"><svg class="hdr-spiral" aria-hidden="true"><use href="#spiralIcon" width="100%" height="100%"/></svg><span>RevTrack <span class="app-version" style="opacity:.6;font-weight:400">1.0</span></span></span><button type="button" class="btn-hdr hdr-home" title="მთავარ გვერდზე" aria-label="მთავარ გვერდზე" onclick="goHome()"><svg viewBox="109.959 26.162 14.598 11.614" aria-hidden="true" focusable="false"><path fill-rule="nonzero" d="M 122.398438 34.367188 L 122.398438 31.457031 L 120.730469 31.457031 L 120.730469 28.554688 L 118.792969 28.554688 L 118.792969 26.261719 L 115.734375 26.261719 L 115.734375 28.554688 L 113.792969 28.554688 C 113.792969 29.496094 113.90625 30.519531 113.769531 31.441406 C 113.242188 31.507812 112.667969 31.457031 112.128906 31.453125 C 112.121094 32.355469 112.117188 33.257812 112.117188 34.164062 C 112.117188 34.230469 110.066406 34.300781 110.066406 34.367188 C 110.066406 35.375 110.058594 36.382812 110.070312 37.386719 C 110.203125 37.675781 113.980469 37.394531 114.339844 37.394531 C 116.539062 37.394531 118.742188 37.390625 120.945312 37.386719 C 121.523438 37.386719 124.457031 37.386719 124.457031 37.386719 C 124.457031 36.378906 124.457031 35.375 124.457031 34.367188 Z M 122.398438 34.367188"/></svg></button>
+    <span class="header-sep">/</span>
+    <span class="project-name-hdr" id="rfHdrProject">პროექტი</span>
+    <button class="btn-hdr" id="btnRfBack" style="margin-left:10px">← უკან დაბრუნება</button>
+  </div>
+  <div class="header-right">
+    <span class="user-chip">
+      <span id="rfHdrUser"></span>
+      <span class="role-badge" id="rfHdrRole"></span>
+    </span>
+    <button class="btn-hdr" type="button" data-lang-toggle data-no-i18n>English</button>
+    <button class="btn-hdr" id="btnRfLogout">გამოსვლა</button>
+  </div>
+</header>
+<div class="toolbar">
+  <div class="filter-group">
+    <input type="search" class="search-box" id="rfSearch" placeholder="🔍  ძებნა" autocomplete="off">
+    <select class="fsel" id="rfStatusFilter">
+      <option value="">ყველა სტატუსი</option>
+      <option value="current">მიმდინარე</option>
+      <option value="confirmed">დადასტურებული</option>
+      <option value="rejected">უარყოფილი</option>
+    </select>
+    <select class="fsel" id="rfDiscFilter">
+      <option value="">ყველა დისციპლინა</option>
+      <option value="arch">არქიტექტურა</option>
+      <option value="struct">კონსტრუქცია</option>
+      <option value="mp">Mechanical &amp; Plumbing</option>
+      <option value="elec">Electrical</option>
+      <option value="other">სხვა</option>
+    </select>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <button class="btn-primary" id="btnNewRfi" style="display:none" onclick="openRfiForm(null)">+ ახალი RFI</button>
+    <div class="stats-row"><span class="stat-chip closed" id="rfCount">0</span></div>
+  </div>
+</div>
+<div class="issues-wrap">
+  <div id="rfHint" style="font-size:12px;color:var(--ink-light);padding:10px 4px 0"></div>
+  <div class="reports-scroll rf-scroll">
+    <div class="issue-header-row rf-grid-row">
+      <div data-col="number" id="rfHeadNumber">#</div>
+      <div>დისციპლინა</div>
+      <div>სათაური</div>
+      <div>სტატუსი</div>
+      <div>გახსნა</div>
+      <div>💬</div>
+    </div>
+    <div id="rfTbody"></div>
+  </div>
+</div>
+</div>
+
+<!-- RFI: the form of an issue (a contractor opens it) -->
+<div class="modal-overlay" id="rfFormModal">
+  <div class="modal" style="max-width:640px">
+    <div class="modal-header"><h2 id="rfFormTitle">ახალი RFI</h2><button class="modal-close" onclick="rfFormCancel()">✕</button></div>
+    <div class="modal-body">
+      <div class="field"><label>დისციპლინა: ვისთან გაქვს შეკითხვა *</label>
+        <select id="rfDisc"><option value="">— აირჩიე —</option><option value="arch">არქიტექტურა</option><option value="struct">კონსტრუქცია</option><option value="mp">Mechanical &amp; Plumbing</option><option value="elec">Electrical</option><option value="other">სხვა</option></select></div>
+      <div class="field"><label>სათაური *</label><input id="rfTitle" maxlength="200" autocomplete="off"></div>
+      <div class="field"><label>შეკითხვა</label><textarea id="rfDesc" maxlength="4000" placeholder="რა ინფორმაცია ან განმარტება გჭირდება"></textarea></div>
+      <div class="field"><label>სურათები</label>
+        <div class="photo-drop-zone" id="rfDropZone" tabindex="0">📷 დააჭირე სურათების ასარჩევად ან ჩააგდე აქ</div>
+        <input type="file" id="rfFileInput" accept="image/*" multiple style="display:none">
+        <div class="photo-thumbs" id="rfThumbs"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="rfFormCancel()">გაუქმება</button>
+      <button class="btn-primary" id="rfFormSave">შენახვა</button>
+    </div>
+  </div>
+</div>
+
+<!-- RFI: reading one issue, its status, its comments -->
+<div class="modal-overlay" id="rfViewModal">
+  <div class="modal" style="max-width:760px">
+    <div class="modal-header"><h2 id="rfViewTitle"></h2><button class="modal-close" onclick="rfViewClose()">✕</button></div>
+    <div class="modal-body" id="rfViewBody"></div>
+    <div class="modal-footer">
+      <button class="btn-secondary" id="btnRfViewPdf">⬇ PDF</button>
+      <button class="btn-secondary" id="btnRfViewEdit" style="display:none">✎ რედაქტირება</button>
+      <button class="btn-secondary" id="btnRfViewDelete" style="display:none;color:var(--warn)">🗑 წაშლა</button>
+      <button class="btn-secondary" onclick="rfViewClose()">დახურვა</button>
     </div>
   </div>
 </div>
@@ -3261,6 +3356,7 @@ function showAuth() {
   document.getElementById('appScreen').style.display = 'none';
   document.getElementById('reportsScreen').style.display = 'none';
   document.getElementById('handoverScreen').style.display = 'none';
+  document.getElementById('rfiScreen').style.display = 'none';
 }
 
 // ── SHOW PROJECTS ──
@@ -5198,6 +5294,7 @@ async function showProjects() {
   document.getElementById('appScreen').style.display = 'none';
   document.getElementById('reportsScreen').style.display = 'none';
   document.getElementById('handoverScreen').style.display = 'none';
+  document.getElementById('rfiScreen').style.display = 'none';
   document.getElementById('projectsScreen').style.display = 'block';
   renderHeaderUser('projScreenUser');
   document.getElementById('btnGlobalUsers').style.display = isAdminLike() ? 'flex' : 'none';
@@ -6379,6 +6476,13 @@ window.showProjectSections = async function(pid) {
         <div class="project-card-creator">${projectSiteManagers(p).length > 1 ? 'საიტ მენეჯერები' : 'საიტ მენეჯერი'}: ${projectSiteManagers(p).length ? esc(projectSiteManagers(p).join(', ')) : '—'}</div>
       </div>
     </div>
+    <div class="project-card project-card-filled" ${cardStyle} onclick="openRfis('${pid}')">
+      <div class="project-card-count" id="pcount-rfi"></div>
+      <div class="project-card-body">
+        <div class="project-card-name">RFI — ინფორმაციის ან განმარტების მოთხოვნა</div>
+        <div class="project-card-creator">კონტრაქტორი სვამს კითხვას, Biograpi პასუხობს</div>
+      </div>
+    </div>
     ${canReadDevelopment() ? `<div class="project-card project-card-filled" ${cardStyle} onclick="openDevelopment('${pid}')">
       <div class="project-card-body">
         <div class="project-card-name">პროექტის განვითარება</div>
@@ -6397,7 +6501,7 @@ window.showProjectSections = async function(pid) {
   grid.style.display = 'grid';
   {   // SWITCHING A CARD OFF (an admin / the super-reviewer, with the tick on the card): the card is faded and cannot be opened, shows no count, and nothing is counted or sent for it
     const off = new Set(Array.isArray(p.disabledCards) ? p.disabledCards : []);
-    const KEYS = { openIfcViewer: 'ifc', openReports: 'reports', openQualityReports: 'quality', openHandovers: 'handover', openDevelopment: 'development', openBc: 'bc' };
+    const KEYS = { openIfcViewer: 'ifc', openReports: 'reports', openQualityReports: 'quality', openHandovers: 'handover', openRfis: 'rfi', openDevelopment: 'development', openBc: 'bc' };
     grid.querySelectorAll('.project-card').forEach(card => {
       let key = card.dataset.ckey;
       if (!key) { const m = (card.getAttribute('onclick') || '').match(/^\s*(\w+)\('[^']*'(?:,\s*'(\w+)')?\)/); if (m) key = m[2] || KEYS[m[1]]; }
@@ -6422,6 +6526,7 @@ window.showProjectSections = async function(pid) {
   }
 
   getCountFromServer(collection(db,'projects',pid,'handovers')).then(sn => { const el = document.getElementById('pcount-handover'); if (el) el.textContent = sn.data().count; }).catch(() => { const el = document.getElementById('pcount-handover'); if (el) el.textContent = '0'; });
+getCountFromServer(collection(db,'projects',pid,'rfis')).then(sn => { const el = document.getElementById('pcount-rfi'); if (el) el.textContent = sn.data().count; }).catch(() => { const el = document.getElementById('pcount-rfi'); if (el) el.textContent = '0'; });
   ['review','internal','interior','mep'].forEach(async sec => {
     const el = document.getElementById(`pcount-${sec}`);
     if (!el) return;
@@ -8010,6 +8115,7 @@ async function openProject(pid, section) {
   document.getElementById('projectsScreen').style.display = 'none';
   document.getElementById('reportsScreen').style.display = 'none';
   document.getElementById('handoverScreen').style.display = 'none';
+  document.getElementById('rfiScreen').style.display = 'none';
   document.getElementById('appScreen').style.display = 'block';
   document.getElementById('hdrProjectName').textContent = (currentProjectData.name||'პროექტი') + ' — ' + SECTION_LABEL[currentSection];
   document.getElementById('hdrRoleBadge').textContent = roleLabel;
@@ -11045,6 +11151,7 @@ function goBackFromHandovers() {
   const pid = hoProjectId;
   hoProjectId = null;
   document.getElementById('handoverScreen').style.display = 'none';
+  document.getElementById('rfiScreen').style.display = 'none';
   document.getElementById('projectsScreen').style.display = 'block';
   showProjectSections(pid);
 }
@@ -11353,6 +11460,476 @@ async function hoDeleteIssue(id) {
   } catch (e) { alert('წაშლა ვერ მოხერხდა: ' + e.message); }
 }
 
+// ══ THE CARD "RFI" (a request for information or clarification) ══
+// A contractor attached to the project asks a question (title, text, photos, and the DISCIPLINE the question is for); it starts as "current" (blue). The Biograpi side of the project — its reviewers, site managers
+// and project managers (and an admin / the super-reviewer) — answers with comments (and photos). If the answer satisfies the person who opened the RFI, HE closes it ("confirmed", green); if not, he rejects the answer
+// ("rejected", red), and the next answer of the Biograpi side makes it "current" again. A closed RFI takes no more comments. The contractor changes his own RFI and comments only for 24 hours; only an admin /
+// the super-reviewer deletes (an RFI or a comment, after a question). Data: projects/{pid}/rfis/{id} (+ comments/{cid}); numbering: projects/{pid}/meta/rfiCounter { nextSeq } (a transaction). Number: MZK-RFI-001.
+// Each RFI can be downloaded as a PDF of the same kind as the reports.
+const RF_DISCS = ['arch', 'struct', 'mp', 'elec', 'other'];
+let rfProjectId = null, rfProject = null, rfList = [], rfSortDesc = true, rfViewId = null, rfComments = [];
+let rfEditing = null, rfStorageId = null, rfPhotos = [], rfOriginalPhotos = [], rfPhotosToDelete = [], rfUploadedThisSession = [], rfUploads = 0, rfSaving = false;
+let rfCPhotos = [], rfCUploads = 0, rfCSending = false, rfLastSeq = 0;
+const rfStatusOf = h => (h && HO_LABEL[h.status]) ? h.status : 'current';
+const rfCode = (p, h) => [String((p && p.code) || '').trim(), 'RFI', String(h.seq == null ? '' : h.seq).padStart(3, '0')].filter(Boolean).join('-');
+const rfDiscOf = h => RF_DISCS.includes(h && h.disc) ? h.disc : 'other';
+const rfIsReviewerOf = p => currentGlobalRole === 'reviewer' && !!p && !!currentUser && ((p.memberIds || []).includes(currentUser.uid) || p.createdBy === currentUser.uid);
+const rfIsPmOf = p => !!p && !!currentUser && projectPmEntries(p).some(e => e.uid === currentUser.uid);
+const rfIsStaff = p => isAdminLike() || isSiteManagerOf(p) || rfIsReviewerOf(p) || rfIsPmOf(p);   // the Biograpi side
+const rfCanCreate = p => isAdminLike() || hoIsContractorOf(p);
+const rfCanSetStatus = (p, h) => isAdminLike() || (hoIsContractorOf(p) && h.createdBy === currentUser?.uid && rfStatusOf(h) !== 'confirmed');   // the opener closes / rejects
+const rfCanComment = (p, h) => isAdminLike() || ((rfIsStaff(p) || hoIsContractorOf(p)) && rfStatusOf(h) !== 'confirmed');
+const rfCanEdit = (p, h) => isAdminLike() || (hoIsContractorOf(p) && h.createdBy === currentUser?.uid && rfStatusOf(h) !== 'confirmed' && hoWithin(h));
+const rfCanEditComment = (p, h, c) => isAdminLike() || (c.authorId === currentUser?.uid && rfCanComment(p, h) && hoWithin(c));
+
+window.openRfis = async pid => {
+  rfProjectId = pid; rfList = []; rfProject = null; rfViewId = null;
+  document.getElementById('rfSearch').value = ''; document.getElementById('rfStatusFilter').value = ''; document.getElementById('rfDiscFilter').value = '';
+  document.getElementById('btnNewRfi').style.display = 'none';
+  document.getElementById('rfHint').textContent = ''; document.getElementById('rfCount').textContent = '';
+  document.getElementById('rfTbody').textContent = 'იტვირთება...';
+  const badge = document.getElementById('rfHdrRole'); badge.textContent = roleL[currentGlobalRole] || currentGlobalRole; badge.className = 'role-badge role-' + currentGlobalRole;
+  renderHeaderUser('rfHdrUser', 'rfHdrRole');
+  document.getElementById('projectsScreen').style.display = 'none';
+  document.getElementById('rfiScreen').style.display = 'block';
+  window.scrollTo(0, 0);
+  try {
+    const pd = await getDoc(doc(db, 'projects', pid));
+    rfProject = pd.exists() ? { id: pid, ...pd.data() } : { id: pid };
+    document.getElementById('rfHdrProject').textContent = (rfProject.name || 'პროექტი') + ' — RFI';
+    const may = rfCanCreate(rfProject);
+    document.getElementById('btnNewRfi').style.display = may ? '' : 'none';
+    document.getElementById('rfHint').textContent = may ? '' : 'RFI-ს ხსნის ამ პროექტზე მიბმული კონტრაქტორი. პასუხობს Biograpi-ს მხარე, ხურავს ის, ვინც გახსნა.';
+    await loadRfis();
+  } catch (e) { document.getElementById('rfTbody').textContent = 'შეცდომა: ' + e.message; }
+};
+function goBackFromRfis() {
+  const pid = rfProjectId;
+  rfProjectId = null;
+  document.getElementById('rfiScreen').style.display = 'none';
+  document.getElementById('projectsScreen').style.display = 'block';
+  showProjectSections(pid);
+}
+document.getElementById('btnRfBack').addEventListener('click', goBackFromRfis);
+document.getElementById('btnRfBackLogo').addEventListener('click', goBackFromRfis);
+document.getElementById('btnRfLogout').addEventListener('click', () => signOut(auth));
+async function loadRfis() {
+  const snap = await getDocs(query(collection(db, 'projects', rfProjectId, 'rfis'), orderBy('seq', 'desc')));
+  rfList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  renderRfiList();
+}
+function rfFiltered() {
+  const words = document.getElementById('rfSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const st = document.getElementById('rfStatusFilter').value, dc = document.getElementById('rfDiscFilter').value;
+  const text = h => [rfCode(rfProject, h), discL[rfDiscOf(h)], h.title, h.desc, h.createdByName, HO_LABEL[rfStatusOf(h)]].join(' ').toLowerCase();
+  return rfList.filter(h => (!st || rfStatusOf(h) === st) && (!dc || rfDiscOf(h) === dc) && words.every(w => text(h).includes(w)))
+    .sort((a, b) => rfSortDesc ? (b.seq || 0) - (a.seq || 0) : (a.seq || 0) - (b.seq || 0));
+}
+function renderRfiList() {
+  const rows = rfFiltered();
+  document.getElementById('rfCount').textContent = `სულ RFI: ${rfList.length}` + (rows.length !== rfList.length ? ` (ნაჩვენებია: ${rows.length})` : '');
+  const head = document.getElementById('rfHeadNumber'); head.classList.toggle('sort-desc', rfSortDesc); head.classList.toggle('sort-asc', !rfSortDesc);
+  document.getElementById('rfTbody').innerHTML = rows.length ? rows.map(h => {
+    const st = rfStatusOf(h);
+    return `<div class="issue-row rf-grid-row ho-${st}" onclick="openRfiView('${h.id}')">
+      <div class="issue-num-cell">${esc(rfCode(rfProject, h))}</div>
+      <div class="issue-title-cell" title="${esc(discL[rfDiscOf(h)])}">${esc(discL[rfDiscOf(h)])}</div>
+      <div class="issue-title-cell" title="${esc(h.title)}">${esc(h.title)}</div>
+      <div><span class="ho-chip ${st}">${HO_LABEL[st]}</span></div>
+      <div><div class="issue-title-cell" style="font-size:12px">${esc(h.createdByName || '')}</div><div class="rp-sub">${esc(hoFmtDay(h.createdAt))}</div></div>
+      <div style="font-size:12px;color:var(--ink-light)">${h.commentCount ? h.commentCount : ''}</div>
+    </div>`;
+  }).join('') : `<div style="padding:20px;color:var(--ink-light);font-size:13px">${rfList.length ? 'ძებნით არაფერი მოიძებნა' : 'RFI ჯერ არ არის'}</div>`;
+}
+['rfSearch'].forEach(id => document.getElementById(id).addEventListener('input', renderRfiList));
+['rfStatusFilter', 'rfDiscFilter'].forEach(id => document.getElementById(id).addEventListener('change', renderRfiList));
+document.getElementById('rfHeadNumber').addEventListener('click', () => { rfSortDesc = !rfSortDesc; renderRfiList(); });
+
+// ── the form (open / change an RFI) ──
+function rfRenderThumbs() {
+  const c = document.getElementById('rfThumbs');
+  c.innerHTML = rfPhotos.map((url, i) => `<div class="photo-thumb"><img src="${esc(url)}" onclick="rfOpenFormPhoto(${i})"><button type="button" class="photo-rm" data-i="${i}">✕</button></div>`).join('');
+  c.querySelectorAll('.photo-rm').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const url = rfPhotos[+b.dataset.i];
+    rfPhotos.splice(+b.dataset.i, 1); rfRenderThumbs();
+    if (rfOriginalPhotos.includes(url)) rfPhotosToDelete.push(url);
+    else { rfUploadedThisSession = rfUploadedThisSession.filter(u => u !== url); deleteObject(storageRef(storage, url)).catch(() => {}); }
+  }));
+}
+window.openRfiForm = id => {
+  if (!rfCanCreate(rfProject) && !id) { showToast('RFI-ს გახსნა შეუძლია მხოლოდ ამ პროექტზე მიბმულ კონტრაქტორს'); return; }
+  rfEditing = id ? rfList.find(h => h.id === id) : null;
+  if (id && (!rfEditing || !rfCanEdit(rfProject, rfEditing))) { showToast('RFI-ს შეცვლა შეუძლებელია'); return; }
+  rfStorageId = rfEditing ? rfEditing.id : doc(collection(db, 'projects', rfProjectId, 'rfis')).id;
+  rfPhotos = rfEditing ? [...(rfEditing.photos || [])] : []; rfOriginalPhotos = [...rfPhotos]; rfPhotosToDelete = []; rfUploadedThisSession = [];
+  document.getElementById('rfFormTitle').textContent = rfEditing ? 'RFI-ს რედაქტირება — ' + rfCode(rfProject, rfEditing) : 'ახალი RFI';
+  document.getElementById('rfDisc').value = rfEditing ? rfDiscOf(rfEditing) : '';
+  document.getElementById('rfTitle').value = rfEditing ? (rfEditing.title || '') : '';
+  document.getElementById('rfDesc').value = rfEditing ? (rfEditing.desc || '') : '';
+  rfRenderThumbs(); cm('rfViewModal'); om('rfFormModal');
+};
+window.rfFormCancel = () => {
+  if (rfSaving) return;
+  rfUploadedThisSession.forEach(u => deleteObject(storageRef(storage, u)).catch(() => {}));
+  rfUploadedThisSession = []; cm('rfFormModal');
+  if (rfEditing && rfViewId) om('rfViewModal');
+};
+const rfFormFiles = async files => {
+  for (const f of Array.from(files)) {
+    const url = await hoUploadFile(f, `projects/${rfProjectId}/rfis/${rfStorageId}`, rfPhotos, 'rfThumbs', n => { rfUploads += n; });
+    if (url) { rfPhotos.push(url); rfUploadedThisSession.push(url); rfRenderThumbs(); }
+  }
+};
+(() => {
+  const z = document.getElementById('rfDropZone'), inp = document.getElementById('rfFileInput');
+  z.addEventListener('click', () => inp.click());
+  inp.addEventListener('change', () => { rfFormFiles(inp.files); inp.value = ''; });
+  z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('dragover'); });
+  z.addEventListener('dragleave', () => z.classList.remove('dragover'));
+  z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('dragover'); rfFormFiles(e.dataTransfer.files); });
+})();
+document.getElementById('rfFormSave').addEventListener('click', async () => {
+  if (rfSaving) return;
+  if (rfUploads > 0) { alert('სურათები ჯერ იტვირთება, დაელოდე'); return; }
+  const disc = document.getElementById('rfDisc').value, title = document.getElementById('rfTitle').value.trim(), desc = document.getElementById('rfDesc').value.trim();
+  if (!RF_DISCS.includes(disc)) { alert('აირჩიე დისციპლინა: ვისთან გაქვს შეკითხვა'); return; }
+  if (!title) { alert('სათაური სავალდებულოა'); return; }
+  const btn = document.getElementById('rfFormSave'); rfSaving = true; btn.disabled = true;
+  try {
+    if (rfEditing) {
+      await updateDoc(doc(db, 'projects', rfProjectId, 'rfis', rfEditing.id), { disc, title, desc, photos: rfPhotos, updatedAt: serverTimestamp(), editedAt: serverTimestamp() });
+      rfPhotosToDelete.forEach(u => deleteObject(storageRef(storage, u)).catch(() => {}));
+    } else {
+      if (!String((rfProject && rfProject.code) || '').trim()) { alert('ამ პროექტს აბრევიატურა (კოდი) არ აქვს. ჯერ ადმინმა უნდა შეავსოს პროექტის მართვაში.'); return; }
+      const counterRef = doc(db, 'projects', rfProjectId, 'meta', 'rfiCounter'), ref = doc(db, 'projects', rfProjectId, 'rfis', rfStorageId);
+      await runTransaction(db, async tx => {   // the number is taken and used in one step
+        const c = await tx.get(counterRef);
+        const seq = c.exists() && Number.isInteger(c.data().nextSeq) && c.data().nextSeq >= 1 ? c.data().nextSeq : 1;
+        rfLastSeq = seq;
+        tx.set(counterRef, { nextSeq: seq + 1 });
+        tx.set(ref, { seq, disc, title, desc, photos: rfPhotos, status: 'current', commentCount: 0, createdBy: currentUser.uid, createdByName: currentUserName, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      });
+    }
+    if (!rfEditing) rfNotify('new', { seq: rfLastSeq, disc, createdBy: currentUser.uid });
+    rfUploadedThisSession = []; cm('rfFormModal');
+    showToast(rfEditing ? 'RFI შეიცვალა' : 'RFI გაიხსნა');
+    const keepId = rfEditing ? rfEditing.id : null;
+    await loadRfis();
+    if (keepId && rfViewId === keepId) openRfiView(keepId);
+  } catch (e) { alert('შენახვა ვერ მოხერხდა: ' + e.message); }
+  finally { rfSaving = false; btn.disabled = false; }
+});
+
+// ── reading one RFI: the facts, the question, the photos, the status, the answers ──
+const rfPhotosHtml = (arr, kind, cid) => (arr && arr.length) ? `<div class="ho-photos">${arr.map((u, i) => `<img src="${esc(u)}" loading="lazy" onclick="rfOpenPhoto('${kind}','${cid || ''}',${i})">`).join('')}</div>` : '';
+window.rfOpenFormPhoto = i => openLightbox(rfPhotos, i);
+window.rfOpenCPhoto = i => openLightbox(rfCPhotos, i);
+window.rfOpenPhoto = (kind, cid, i) => {
+  const h = rfList.find(x => x.id === rfViewId); if (!h) return;
+  const arr = kind === 'issue' ? (h.photos || []) : ((rfComments.find(c => c.id === cid) || {}).photos || []);
+  openLightbox(arr, i);
+};
+window.openRfiView = async id => {
+  const h = rfList.find(x => x.id === id); if (!h) return;
+  rfViewId = id; rfComments = []; rfCPhotos = [];
+  rfRenderView(h); om('rfViewModal');
+  try {
+    const snap = await getDocs(query(collection(db, 'projects', rfProjectId, 'rfis', id, 'comments'), orderBy('createdAt', 'asc')));
+    if (rfViewId !== id) return;
+    rfComments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (e) { console.warn('comments', e); }
+  rfRenderView(rfList.find(x => x.id === id) || h);
+};
+window.rfViewClose = () => {
+  rfCPhotos.forEach(u => deleteObject(storageRef(storage, u)).catch(() => {}));
+  rfCPhotos = []; rfViewId = null; cm('rfViewModal');
+};
+function rfRenderView(h) {
+  const st = rfStatusOf(h), p = rfProject, canSt = rfCanSetStatus(p, h);
+  document.getElementById('rfViewTitle').textContent = rfCode(p, h) + ' — ' + (h.title || '');
+  const keepText = (document.getElementById('rfNewComment') || {}).value || '';
+  const fact = (l, v) => `<div class="detail-section" style="margin:0"><div class="detail-label">${l}</div><div class="detail-val">${v}</div></div>`;
+  const opener = hoIsContractorOf(p) && h.createdBy === currentUser?.uid;
+  const btnLabel = { current: 'მიმდინარე', confirmed: '✓ პასუხი მაკმაყოფილებს: დახურვა', rejected: '✕ პასუხი არ მაკმაყოფილებს' };
+  const btns = (isAdminLike() ? ['current', 'confirmed', 'rejected'] : ['confirmed', 'rejected']);
+  document.getElementById('rfViewBody').innerHTML = `
+    <div class="ho-facts">
+      ${fact('დისციპლინა (ვისთან)', esc(discL[rfDiscOf(h)]))}${fact('ობიექტი', esc((p && p.name) || '—'))}${fact('მისამართი', esc((p && p.address) || '—'))}
+      ${fact('გახსნა', `${esc(h.createdByName || '')}<div class="rp-sub">${esc(hoFmt(h.createdAt))}</div>`)}
+    </div>
+    <div class="detail-section"><div class="detail-label">სტატუსი</div>
+      <div><span class="ho-chip ${st}">${HO_LABEL[st]}</span></div>
+      ${canSt ? `<div class="ho-status-btns">${btns.map(s => `<button type="button" class="${s}${s === st ? ' on' : ''}" onclick="rfSetStatus('${s}')">${btnLabel[s]}</button>`).join('')}</div>` : ''}
+    </div>
+    <div class="detail-section"><div class="detail-label">სტატუსის ისტორია</div>
+      <div style="font-size:12.5px;line-height:1.7">
+        <div>${esc(hoFmt(h.createdAt))} — <span class="ho-chip current">მიმდინარე</span> <span style="color:var(--ink-light)">გახსნა · ${esc(h.createdByName || '')}</span></div>
+        ${(h.statusLog || []).map(e => `<div>${esc(hoFmt(e.at))} — <span class="ho-chip ${HO_LABEL[e.status] ? e.status : 'current'}">${esc(HO_LABEL[e.status] || e.status)}</span> <span style="color:var(--ink-light)">${esc(e.byName || '')}${e.auto ? ' · ახალი პასუხით' : ''}</span></div>`).join('')}
+      </div>
+    </div>
+    ${h.desc ? `<div class="detail-section"><div class="detail-label">შეკითხვა</div><div class="detail-val" style="white-space:pre-wrap">${esc(h.desc)}</div></div>` : ''}
+    ${(h.photos || []).length ? `<div class="detail-section"><div class="detail-label">სურათები</div>${rfPhotosHtml(h.photos, 'issue')}</div>` : ''}
+    <div class="comments-section">
+      <div class="detail-label">პასუხები და კომენტარები${rfComments.length ? ' (' + rfComments.length + ')' : ''}</div>
+      <div class="ho-comments" id="rfCommentsList">${rfComments.length ? rfComments.map(c => rfCommentHtml(h, c)).join('') : '<div style="font-size:12.5px;color:var(--ink-light)">პასუხი ჯერ არ არის</div>'}</div>
+      ${rfCanComment(p, h) ? `<div class="comment-input-row" style="flex-wrap:wrap">
+          <textarea id="rfNewComment" placeholder="${opener && st === 'rejected' ? 'პასუხი არ დაგაკმაყოფილა: დაწერე დაზუსტება ან დაამატე სურათები' : (rfIsStaff(p) && !isAdminLike() ? 'პასუხი...' : 'კომენტარი...')}" maxlength="2000">${esc(keepText)}</textarea>
+          <button class="btn-secondary" type="button" onclick="document.getElementById('rfCFile').click()">📷</button>
+          <button class="btn-primary" type="button" id="rfCSend" onclick="rfSendComment()">გაგზავნა</button>
+          <input type="file" id="rfCFile" accept="image/*" multiple style="display:none" onchange="rfCommentFiles(this.files); this.value=''">
+        </div>
+        <div class="photo-thumbs" id="rfCThumbs"></div>` : `<div style="font-size:12px;color:var(--ink-light);margin-top:8px">${st === 'confirmed' ? 'RFI დახურულია' : 'პასუხის დაწერა შეუძლია Biograpi-ს მხარეს (რევიზორი, საიტ და პროჯექტ მენეჯერი) და მიბმულ კონტრაქტორს'}</div>`}
+    </div>`;
+  const ed = document.getElementById('btnRfViewEdit'), dl = document.getElementById('btnRfViewDelete'), pdfb = document.getElementById('btnRfViewPdf');
+  ed.style.display = rfCanEdit(p, h) ? '' : 'none'; ed.onclick = () => openRfiForm(h.id);
+  dl.style.display = isAdminLike() ? '' : 'none'; dl.onclick = () => rfDeleteIssue(h.id);
+  pdfb.onclick = () => rfDownloadPdf(h.id);
+  rfRenderCThumbs();
+}
+function rfCommentHtml(h, c) {
+  return `<div class="comment-item" id="rfc-${c.id}">
+    <div class="comment-avatar">${esc((c.authorName || '?').trim().charAt(0).toUpperCase())}</div>
+    <div class="comment-bubble">
+      <div class="comment-meta"><div class="comment-author-group"><span class="comment-author">${esc(c.authorName || '')}</span>${c.authorRole ? `<span style="color:var(--ink-light)">· ${esc(c.authorRole)}</span>` : ''}</div>
+        <div class="comment-meta-right"><span>${esc(hoFmt(c.createdAt))}${c.editedAt ? ' · შეცვლილია' : ''}</span>
+          ${rfCanEditComment(rfProject, h, c) ? `<button class="comment-del" title="რედაქტირება" style="color:var(--ink-light)" onclick="rfEditComment('${c.id}')">✎</button>` : ''}
+          ${isAdminLike() ? `<button class="comment-del" title="წაშლა" onclick="rfDeleteComment('${c.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>` : ''}</div></div>
+      <div class="comment-text" style="white-space:pre-wrap" id="rfct-${c.id}">${esc(c.text || '')}</div>
+      ${rfPhotosHtml(c.photos, 'comment', c.id)}
+    </div></div>`;
+}
+// the one who opened the RFI closes it ("confirmed") or rejects the answer ("rejected"); an admin / the super-reviewer may set any status
+window.rfSetStatus = async s => {
+  const h = rfList.find(x => x.id === rfViewId); if (!h || !rfCanSetStatus(rfProject, h) || rfStatusOf(h) === s) return;
+  if (s === 'confirmed' && !confirm('RFI დაიხურება: მასში ვეღარავინ დაამატებს კომენტარს. გაგრძელება?')) return;
+  try {
+    await updateDoc(doc(db, 'projects', rfProjectId, 'rfis', h.id), { status: s, statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry(s, false)] });
+    rfNotify('status', { ...h, status: s });
+    await loadRfis(); await openRfiView(h.id);
+    showToast('სტატუსი: ' + HO_LABEL[s]);
+  } catch (e) { alert('სტატუსის შეცვლა ვერ მოხერხდა: ' + e.message); }
+};
+// ── comments: text and photos ──
+function rfRenderCThumbs() {
+  const c = document.getElementById('rfCThumbs'); if (!c) return;
+  c.innerHTML = rfCPhotos.map((url, i) => `<div class="photo-thumb"><img src="${esc(url)}" onclick="rfOpenCPhoto(${i})"><button type="button" class="photo-rm" data-i="${i}">✕</button></div>`).join('');
+  c.querySelectorAll('.photo-rm').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation(); const url = rfCPhotos[+b.dataset.i]; rfCPhotos.splice(+b.dataset.i, 1); rfRenderCThumbs(); deleteObject(storageRef(storage, url)).catch(() => {});
+  }));
+}
+window.rfCommentFiles = async files => {
+  const id = rfViewId; if (!id) return;
+  for (const f of Array.from(files)) {
+    const url = await hoUploadFile(f, `projects/${rfProjectId}/rfis/${id}/comments`, rfCPhotos, 'rfCThumbs', n => { rfCUploads += n; });
+    if (url) { rfCPhotos.push(url); rfRenderCThumbs(); }
+  }
+};
+window.rfSendComment = async () => {
+  const h = rfList.find(x => x.id === rfViewId); if (!h || rfCSending || !rfCanComment(rfProject, h)) return;
+  if (rfCUploads > 0) { alert('სურათები ჯერ იტვირთება, დაელოდე'); return; }
+  const text = document.getElementById('rfNewComment').value.trim();
+  if (!text && !rfCPhotos.length) return;
+  rfCSending = true; const btn = document.getElementById('rfCSend'); if (btn) btn.disabled = true;
+  try {
+    const p = rfProject, role = hoIsContractorOf(p) ? 'კონტრაქტორი' : (isAdminLike() ? 'ადმინი' : (isSiteManagerOf(p) ? 'საიტ მენეჯერი' : (rfIsReviewerOf(p) ? 'რევიზორი' : (rfIsPmOf(p) ? 'პროჯექტ მენეჯერი' : ''))));
+    await addDoc(collection(db, 'projects', rfProjectId, 'rfis', h.id, 'comments'), { text, photos: rfCPhotos, authorId: currentUser.uid, authorName: currentUserName, authorRole: role, createdAt: serverTimestamp() });
+    const upd = { commentCount: increment(1), lastCommentAt: serverTimestamp() };
+    // an answer of the Biograpi side on a rejected RFI: it is "current" again
+    if (rfStatusOf(h) === 'rejected' && !hoIsContractorOf(p)) Object.assign(upd, { status: 'current', statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry('current', true)] });
+    await updateDoc(doc(db, 'projects', rfProjectId, 'rfis', h.id), upd);
+    const before = rfComments.map(c => c.authorId).filter(Boolean);
+    if (upd.status === 'current') rfNotify('status', { ...h, status: 'current' });
+    rfNotify('comment', h, before);
+    rfCPhotos = [];
+    document.getElementById('rfNewComment').value = '';
+    await loadRfis(); await openRfiView(h.id);
+  } catch (e) { alert('კომენტარი ვერ გაიგზავნა: ' + e.message); }
+  finally { rfCSending = false; }
+};
+window.rfEditComment = cid => {
+  const h = rfList.find(x => x.id === rfViewId), c = rfComments.find(x => x.id === cid); if (!h || !c || !rfCanEditComment(rfProject, h, c)) return;
+  const box = document.getElementById('rfct-' + cid);
+  box.outerHTML = `<div class="ho-cedit" id="rfct-${cid}"><textarea id="rfce-${cid}" maxlength="2000">${esc(c.text || '')}</textarea><div style="display:flex;gap:8px;margin-top:6px"><button class="btn-primary" style="padding:5px 12px;font-size:12px" onclick="rfSaveComment('${cid}')">შენახვა</button><button class="btn-secondary" style="padding:5px 12px;font-size:12px" onclick="rfRenderView(rfList.find(x=>x.id===rfViewId))">გაუქმება</button></div></div>`;
+};
+window.rfRenderView = rfRenderView;
+window.rfSaveComment = async cid => {
+  const h = rfList.find(x => x.id === rfViewId), c = rfComments.find(x => x.id === cid); if (!h || !c) return;
+  const text = document.getElementById('rfce-' + cid).value.trim();
+  if (!text && !(c.photos || []).length) { alert('კომენტარი ცარიელი ვერ იქნება'); return; }
+  try {
+    await updateDoc(doc(db, 'projects', rfProjectId, 'rfis', h.id, 'comments', cid), { text, editedAt: serverTimestamp() });
+    c.text = text; c.editedAt = Timestamp.now(); rfRenderView(h);
+  } catch (e) { alert('შენახვა ვერ მოხერხდა: ' + e.message); }
+};
+window.rfDeleteComment = async cid => {
+  const h = rfList.find(x => x.id === rfViewId), c = rfComments.find(x => x.id === cid); if (!h || !c || !isAdminLike()) return;
+  if (!confirm('კომენტარი (და მისი სურათები) სამუდამოდ წაიშლება. ეს მოქმედება ვერ გაუქმდება. გაგრძელება?')) return;
+  try {
+    await deleteDoc(doc(db, 'projects', rfProjectId, 'rfis', h.id, 'comments', cid));
+    (c.photos || []).forEach(u => deleteObject(storageRef(storage, u)).catch(() => {}));
+    try { await updateDoc(doc(db, 'projects', rfProjectId, 'rfis', h.id), { commentCount: increment(-1) }); } catch (e) { /* the counter may stay one too high: not important */ }
+    await loadRfis(); await openRfiView(h.id);
+  } catch (e) { alert('წაშლა ვერ მოხერხდა: ' + e.message); }
+};
+async function rfDeleteIssue(id) {
+  const h = rfList.find(x => x.id === id); if (!h || !isAdminLike()) return;
+  if (!confirm(`RFI ${rfCode(rfProject, h)} მთლიანად (კომენტარებითა და სურათებით) სამუდამოდ წაიშლება. ეს მოქმედება ვერ გაუქმდება. გაგრძელება?`)) return;
+  try {
+    const cs = await getDocs(collection(db, 'projects', rfProjectId, 'rfis', id, 'comments'));
+    for (const d of cs.docs) { (d.data().photos || []).forEach(u => deleteObject(storageRef(storage, u)).catch(() => {})); await deleteDoc(d.ref); }
+    await deleteDoc(doc(db, 'projects', rfProjectId, 'rfis', id));
+    (h.photos || []).forEach(u => deleteObject(storageRef(storage, u)).catch(() => {}));
+    rfViewId = null; cm('rfViewModal'); showToast('RFI წაიშალა');
+    await loadRfis();
+  } catch (e) { alert('წაშლა ვერ მოხერხდა: ' + e.message); }
+}
+
+// ── the bell for an RFI: a new RFI and a change of the status → the Biograpi side of the project (the reviewer of the project, the reviewer of the discipline, the site managers, the project managers) and, for a status,
+// the one who opened it; a new comment → the one who opened it and everybody who has written in it before (the super-reviewer gets everything: for the test); the one who did the action gets nothing ──
+async function rfNotify(kind, h, before) {
+  try {
+    const p = rfProject; if (!p || (p.disabledCards || []).includes('rfi')) return;
+    const num = rfCode(p, h), head = `პროექტი „${p.name || ''}“ (RFI): `;
+    const staff = new Set();
+    [p.createdBy, rfDiscOf(h) === 'mp' ? p.mpReviewerUid : null, rfDiscOf(h) === 'elec' ? p.elecReviewerUid : null].forEach(u => { if (u) staff.add(u); });
+    projectSiteManagerEntries(p).forEach(e => { if (e.uid) staff.add(e.uid); });
+    projectPmEntries(p).forEach(e => { if (e.uid) staff.add(e.uid); });
+    let uids, text;
+    if (kind === 'new') { uids = staff; text = `${head}ახალი შეკითხვა ${num} (${discL[rfDiscOf(h)]}), გახსნა ${currentUserName}`; }
+    else if (kind === 'status') { uids = new Set([...staff, h.createdBy]); text = `${head}${num} — სტატუსი შეიცვალა → ${HO_LABEL[h.status]}, ${currentUserName}`; }
+    else { uids = new Set([h.createdBy, ...(before || [])]); text = `${head}${num}: ახალი კომენტარი, ${currentUserName}`; }
+    await ntWrite(p.id, kind, text, uids, 'rfi');
+  } catch (e) { console.warn('rfNotify', e); }
+}
+
+// ── the PDF of one RFI: the same kind as the reports (the same header, footer, fonts and pictures) ──
+async function rfDownloadPdf(id) {
+  const h = rfList.find(x => x.id === id); if (!h) return;
+  showToast('PDF მზადდება...');
+  try {
+    const fonts = await loadReportFonts();
+    let comments = rfViewId === id && rfComments.length ? rfComments : [];
+    if (!comments.length && h.commentCount) { const snap = await getDocs(query(collection(db, 'projects', rfProjectId, 'rfis', id, 'comments'), orderBy('createdAt', 'asc'))); comments = snap.docs.map(d => ({ id: d.id, ...d.data() })); }
+    const load = async urls => { const o = []; for (const u of (urls || [])) o.push(await loadReportPhoto({ url: u, caption: '' })); return o; };
+    const rfi = {
+      code: rfCode(rfProject, h), title: h.title || '', desc: h.desc || '', status: rfStatusOf(h), discLabel: discL[rfDiscOf(h)], projectName: (rfProject && rfProject.name) || '', address: (rfProject && rfProject.address) || '',
+      createdByName: h.createdByName || '', createdAt: hoFmt(h.createdAt), photos: await load(h.photos),
+      log: [{ at: hoFmt(h.createdAt), status: 'current', byName: h.createdByName || '', note: 'გახსნა' }, ...(h.statusLog || []).map(e => ({ at: hoFmt(e.at), status: e.status, byName: e.byName || '', note: e.auto ? 'ახალი პასუხით' : '' }))],
+      comments: []
+    };
+    for (const c of comments) rfi.comments.push({ authorName: c.authorName || '', role: c.authorRole || '', at: hoFmt(c.createdAt), text: c.text || '', photos: await load(c.photos) });
+    await shrinkPhotosForPdf([...rfi.photos, ...rfi.comments.flatMap(c => c.photos)]);
+    const pdf = renderRfiPdf(window.jspdf.jsPDF, rfi, { fontRegular: fonts.regular, fontBold: fonts.bold, logo: REPORT_LOGO, downloadedOn: todayDotted() });
+    pdf.save(`${rfi.code.replace(/[^\w-]+/g, '_')}.pdf`);   // e.g. MZK-RFI-001.pdf
+  } catch (e) {
+    console.error('rfi pdf failed:', e);
+    showToast('PDF-ის შექმნა ვერ მოხერხდა' + (/fonts|NotoSans/.test(String(e && e.message)) ? ' (ფონტის ფაილები ვერ ჩაიტვირთა)' : ''));
+  }
+}
+const RFI_TITLE = 'ინფორმაციის ან განმარტების მოთხოვნა (RFI)';
+function renderRfiPdf(JsPDF, rfi, assets) {
+  const doc = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+  doc.addFileToVFS('NotoSansGeorgian-Regular.ttf', assets.fontRegular); doc.addFont('NotoSansGeorgian-Regular.ttf', 'NSG', 'normal');
+  doc.addFileToVFS('NotoSansGeorgian-Bold.ttf', assets.fontBold); doc.addFont('NotoSansGeorgian-Bold.ttf', 'NSG', 'bold');
+  const W = 210, ML = 15, MR = 15, CW = W - ML - MR, TOP = 34, BOTTOM = 280;
+  const INK = [33, 37, 41], GRAY = [107, 114, 128], ACCENT = [31, 58, 95], PANEL = [243, 244, 246], RULE = [209, 213, 219], BAND = [226, 232, 240];
+  const STC = { current: [29, 95, 148], confirmed: [21, 122, 58], rejected: [180, 35, 35] };
+  const font = (style, size, color = INK) => { doc.setFont('NSG', style); doc.setFontSize(size); doc.setTextColor(...color); };
+  const lineH = size => size * 0.3528 * 1.45;
+  const wrap = (text, width, style, size) => { font(style, size); return doc.splitTextToSize(String(text == null ? '' : text), width); };
+  let y = TOP;
+  const newPage = () => { doc.addPage(); y = TOP; };
+  const ensure = h => { if (y + h > BOTTOM) newPage(); };
+
+  // title
+  const titleLines = wrap(RFI_TITLE, CW, 'bold', 15);
+  y += 5; font('bold', 15, ACCENT);
+  titleLines.forEach(t => { doc.text(t, W / 2, y, { align: 'center' }); y += lineH(15); });
+  y += 4;
+  // information: a two-column table, a thin rule under each row
+  const LABEL_W = 44, VALUE_X = ML + LABEL_W + 3, VALUE_W = CW - LABEL_W - 3;
+  const infoRow = (label, valueLines, color) => {
+    const lh = lineH(10), labelLines = wrap(label, LABEL_W, 'bold', 9), rows = Math.max(valueLines.length, labelLines.length);
+    y += 1.6;
+    for (let i = 0; i < rows; i++) {
+      ensure(lh + 0.5);
+      if (labelLines[i]) { font('bold', 9, GRAY); doc.text(labelLines[i], ML, y + 3.6); }
+      if (valueLines[i] != null) { font(color ? 'bold' : 'normal', 10, color || INK); doc.text(valueLines[i], VALUE_X, y + 3.6); }
+      y += lh;
+    }
+    y += 1.6; doc.setDrawColor(...RULE); doc.setLineWidth(0.2); doc.line(ML, y, W - MR, y);
+  };
+  doc.setDrawColor(...RULE); doc.setLineWidth(0.2); doc.line(ML, y, W - MR, y);
+  infoRow('ნომერი', [rfi.code]);
+  infoRow('ობიექტი', wrap(rfi.projectName || '—', VALUE_W, 'normal', 10));
+  infoRow('მისამართი', wrap(rfi.address || '—', VALUE_W, 'normal', 10));
+  infoRow('გახსნა', wrap(`${rfi.createdByName || '—'}, ${rfi.createdAt || ''}`, VALUE_W, 'normal', 10));
+  infoRow('დისციპლინა (ვისთან)', wrap(rfi.discLabel || '—', VALUE_W, 'normal', 10));
+  infoRow('სტატუსი', [HO_LABEL[rfi.status] || rfi.status], STC[rfi.status]);
+  y += 7;
+  const heading = (text, needBelow) => { ensure(9 + needBelow); doc.setFillColor(...ACCENT); doc.rect(ML, y, 1.6, 6, 'F'); font('bold', 12, ACCENT); doc.text(text, ML + 4.5, y + 4.7); y += 10; };
+  const para = text => {
+    const t = String(text == null ? '' : text).trim(); const lh = lineH(10);
+    if (!t) { ensure(7); font('normal', 10, GRAY); doc.text('—', ML, y + 3.6); y += 7; return; }
+    t.split('\n').forEach(part => wrap(part, CW, 'normal', 10).forEach(l => { ensure(lh); font('normal', 10, INK); doc.text(l, ML, y + 3.6); y += lh; }));
+    y += 2.5;
+  };
+  const PHOTO_MAX_H = 72;
+  const photoBlock = p => {
+    const ok = p.dataUrl && p.width && p.height, ratio = ok ? p.height / p.width : 0.62;
+    let iw = CW, ih = CW * ratio; if (ih > PHOTO_MAX_H) { ih = PHOTO_MAX_H; iw = ih / ratio; }
+    ensure(ih + 4);
+    const x = ML + (CW - iw) / 2;
+    if (ok) doc.addImage(p.dataUrl, 'JPEG', x, y, iw, ih, undefined, 'FAST');
+    else { doc.setFillColor(...PANEL); doc.setDrawColor(...RULE); doc.setLineWidth(0.2); doc.rect(x, y, iw, ih, 'FD'); font('normal', 10, GRAY); doc.text('ფოტო ვერ ჩაიტვირთა', x + iw / 2, y + ih / 2, { align: 'center' }); }
+    y += ih + 4;
+  };
+  // the question
+  heading('სათაური და შეკითხვა', 16);
+  font('bold', 11, INK); wrap(rfi.title || '—', CW, 'bold', 11).forEach(l => { ensure(lineH(11)); font('bold', 11, INK); doc.text(l, ML, y + 3.8); y += lineH(11); });
+  y += 2; para(rfi.desc);
+  if ((rfi.photos || []).length) { y += 1; (rfi.photos || []).forEach(photoBlock); }
+  // the answers and comments, in order, each with its author, role and time
+  y += 3;
+  heading('პასუხები და კომენტარები', 20);
+  if (!(rfi.comments || []).length) { font('normal', 10, GRAY); doc.text('—', ML, y + 3.6); y += 8; }
+  (rfi.comments || []).forEach((c, i) => {
+    ensure(7 + 4.5 + 10);
+    doc.setFillColor(...BAND); doc.rect(ML, y, CW, 6.5, 'F');
+    font('bold', 9.5, ACCENT); doc.text(`${i + 1}. ${c.authorName}${c.role ? ' · ' + c.role : ''}`, ML + 2, y + 4.6);
+    font('normal', 9, GRAY); doc.text(c.at || '', W - MR - 2, y + 4.6, { align: 'right' });
+    y += 6.5 + 3;
+    para(c.text);
+    (c.photos || []).forEach(photoBlock);
+    y += 2;
+  });
+  // the history of the status
+  y += 2;
+  heading('სტატუსის ისტორია', 16);
+  (rfi.log || []).forEach(e => {
+    ensure(7);
+    font('normal', 9.5, GRAY); doc.text(e.at || '', ML, y + 3.8);
+    font('bold', 9.5, STC[e.status] || INK); doc.text(HO_LABEL[e.status] || e.status, ML + 34, y + 3.8);
+    font('normal', 9.5, INK); doc.text(`${e.byName || ''}${e.note ? ' · ' + e.note : ''}`, ML + 68, y + 3.8);
+    y += 6;
+  });
+  // on every page: the header (logo, number, object) and the footer (where it came from, page x / y)
+  const pages = doc.getNumberOfPages(), shortName = wrap(rfi.projectName || '', 95, 'normal', 8)[0] || '';
+  for (let pg = 1; pg <= pages; pg++) {
+    doc.setPage(pg);
+    if (assets.logo && assets.logo.dataUrl) { const LOGO_H = 11, logoW = LOGO_H * assets.logo.width / assets.logo.height; doc.addImage(assets.logo.dataUrl, 'PNG', ML, 9.5, logoW, LOGO_H, undefined, 'FAST'); }
+    font('bold', 9.5, ACCENT); doc.text(`RFI #${rfi.code}`, W - MR, 13.5, { align: 'right' });
+    font('normal', 8, GRAY); doc.text(shortName, W - MR, 18, { align: 'right' });
+    doc.setDrawColor(...RULE); doc.setLineWidth(0.3); doc.line(ML, 25, W - MR, 25);
+    doc.line(ML, 285, W - MR, 285);
+    font('normal', 8, GRAY);
+    doc.text(`downloaded from RevTrack ${assets.downloadedOn || ''}`.trim(), ML, 290);
+    doc.text(`გვერდი ${pg} / ${pages}`, W - MR, 290, { align: 'right' });
+  }
+  return doc;
+}
+
 // ══ NOTIFICATIONS (the bell): the handover card tells people about a new issue and about a change of its status ══
 // A notification is one small document in the INBOX of its reader: users/{uid}/notifications/{id} { text, pid, kind, read, createdAt, byUid }. It is written by the person who does the action (the page, not a server),
 // for: the author of the issue (a status change), the site managers of the project, and the super-reviewer (to try that it works); the person who did the action gets none.
@@ -11444,7 +12021,11 @@ window.notifMarkAll = async () => {
 window.notifOpen = id => {
   const n = notifList.find(x => x.id === id); if (!n) return;
   notifMark(id); document.getElementById('ntPanel').style.display = 'none';
-  if (n.pid && n.sec) {   // a revision issue: that project's section
+  if (n.pid && n.sec === 'rfi') {   // an RFI: the RFI list of that project
+    ['appScreen', 'reportsScreen', 'handoverScreen', 'rfiScreen'].forEach(s => { const el = document.getElementById(s); if (el) el.style.display = 'none'; });
+    document.getElementById('projectsScreen').style.display = 'block';
+    openRfis(n.pid);
+  } else if (n.pid && n.sec) {   // a revision issue: that project's section
     ['reportsScreen', 'handoverScreen'].forEach(s => { const el = document.getElementById(s); if (el) el.style.display = 'none'; });
     openProject(n.pid, n.sec);
   } else if (n.pid) {   // the handover list of that project
@@ -11491,7 +12072,7 @@ function stopNotifications() { if (notifUnsub) { notifUnsub(); notifUnsub = null
     document.body.classList.toggle('screen-dark', !!proj && getComputedStyle(proj).display !== 'none');   // the page behind the dark project screen is dark as well
   }
   sync();
-  if (window.MutationObserver) { var mo = new MutationObserver(sync); ['authScreen', 'projectsScreen', 'appScreen', 'reportsScreen', 'handoverScreen'].forEach(function (id) { var el = document.getElementById(id); if (el) mo.observe(el, { attributes: true, attributeFilter: ['style', 'class'] }); }); }
+  if (window.MutationObserver) { var mo = new MutationObserver(sync); ['authScreen', 'projectsScreen', 'appScreen', 'reportsScreen', 'handoverScreen', 'rfiScreen'].forEach(function (id) { var el = document.getElementById(id); if (el) mo.observe(el, { attributes: true, attributeFilter: ['style', 'class'] }); }); }
 })();
 </script>
 </body>
