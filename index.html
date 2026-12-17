@@ -2846,6 +2846,9 @@ function canOpenMepAsUser() { return currentGlobalRole === 'viewer' && currentUs
 // who is one of the project's site managers (the list siteManagers / siteMgrUids). `project` = the project's data.
 let currentUserIsSiteManager = false;
 let currentUserIsProjectManager = false;   // users/{uid}.projectManager: marked as a project manager by an admin
+let currentUserIsBuilder = false;   // users/{uid}.builderContractor: a BUILDER-CONTRACTOR (a contractor account): in a project he sees only two cards, the handover of completed works and the RFI
+const isBuilderContractor = () => currentGlobalRole === 'contractor' && currentUserIsBuilder === true;
+const BUILDER_CARDS = ['handover', 'rfi'];
 let currentUserIsQualityInspector = false; // users/{uid}.qualityInspector: marked as a QUALITY INSPECTOR by an admin: writes quality reports on EVERY project
 const isQualityInspector = () => currentGlobalRole === 'viewer' && currentUserIsQualityInspector === true;
 const isSiteManagerOf = project => !!project && !!currentUser && projectSiteManagerEntries(project).some(e => e.uid && e.uid === currentUser.uid) && currentGlobalRole === 'viewer' && currentUserIsSiteManager === true;
@@ -3330,6 +3333,7 @@ onAuthStateChanged(auth, async user => {
     currentUserIsSiteManager = d.siteManager === true;
     currentUserIsProjectManager = d.projectManager === true;
     currentUserIsQualityInspector = d.qualityInspector === true;
+    currentUserIsBuilder = d.builderContractor === true;
   } else {
     showToast('მომხმარებელი ვერ მოიძებნა — გაიარეთ რეგისტრაცია'); await signOut(auth); return;
   }
@@ -5358,6 +5362,13 @@ async function showProjects() {
   grid.classList.remove('projects-grid-4col'); grid.style.maxWidth = '';   // the list of projects: three columns (the 900px of the stylesheet)
   grid.classList.remove('is-loading'); _wrap.classList.remove('is-loading');
   grid.innerHTML = html;
+  if (isBuilderContractor()) {   // a builder-contractor: only the list of his projects (no diagrams, no map, no graphs: they read the revision data)
+    mainListView = 'grid'; mainListViewDefaulted = true;
+    document.getElementById('mainViewToggle').style.display = 'none';
+    setMainListView('grid');
+    window.scrollTo(0, 0);
+    return;
+  }
   renderReviewerManagerChart(projects);
   document.getElementById('mainViewToggle').style.display = 'flex';
   if (!mainListViewDefaulted) {
@@ -6505,6 +6516,7 @@ window.showProjectSections = async function(pid) {
     grid.querySelectorAll('.project-card').forEach(card => {
       let key = card.dataset.ckey;
       if (!key) { const m = (card.getAttribute('onclick') || '').match(/^\s*(\w+)\('[^']*'(?:,\s*'(\w+)')?\)/); if (m) key = m[2] || KEYS[m[1]]; }
+      if (isBuilderContractor() && !BUILDER_CARDS.includes(key)) { card.remove(); return; }   // a builder-contractor: only the handover and the RFI cards
       if (!key) return;
       card.dataset.ckey = key;
       if (off.has(key)) { card.classList.add('project-card-disabled'); card.removeAttribute('onclick'); const cnt = card.querySelector('.project-card-count'); if (cnt) cnt.remove(); }
@@ -6528,6 +6540,7 @@ window.showProjectSections = async function(pid) {
   getCountFromServer(collection(db,'projects',pid,'handovers')).then(sn => { const el = document.getElementById('pcount-handover'); if (el) el.textContent = sn.data().count; }).catch(() => { const el = document.getElementById('pcount-handover'); if (el) el.textContent = '0'; });
 getCountFromServer(collection(db,'projects',pid,'rfis')).then(sn => { const el = document.getElementById('pcount-rfi'); if (el) el.textContent = sn.data().count; }).catch(() => { const el = document.getElementById('pcount-rfi'); if (el) el.textContent = '0'; });
   ['review','internal','interior','mep'].forEach(async sec => {
+    if (isBuilderContractor()) return;
     const el = document.getElementById(`pcount-${sec}`);
     if (!el) return;
     const visStates = visibilityStatesFor(sec);
@@ -6546,6 +6559,7 @@ getCountFromServer(collection(db,'projects',pid,'rfis')).then(sn => { const el =
     }
   });
 
+  if (isBuilderContractor()) { document.getElementById('activityChartWrap').style.display = 'none'; return; }   // (the activity chart reads the revision issues)
   setupActivityChart(pid, p.createdByName, managerName);
 }
 
@@ -8076,6 +8090,7 @@ function syncRowsSlider() {
 // Opens one section of a project (the issue list): loads the project, the user's read-state and the design managers,
 // works out what this user may do here, shows the screen, and starts listening to the issues.
 async function openProject(pid, section) {
+  if (isBuilderContractor()) { showToast('ეს განყოფილება შენთვის დახურულია'); return; }
   stopActivityChart();
   const myNav = ++navToken;
   const pd = await getDoc(doc(db,'projects',pid));
@@ -10447,6 +10462,12 @@ function renderUsersPanel() {
           <button class="icon-btn del" title="მომხმარებლის წაშლა" onclick="deleteUser('${u.id}','${esc(u.name).replace(/'/g,"\\'")}')">${ICON_DELETE}</button>
         `:'<div style="grid-column:2 / -1;color:var(--accent);font-size:12px;font-weight:600">Admin</div>'}
       </div>
+      ${canManageUsers && u.role==='contractor'?`<div class="user-label-row">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px" title="პროექტში ხედავს მხოლოდ 2 ბარათს: შესრულებული სამუშაოების ჩაბარება და RFI">
+          <input type="checkbox" ${u.builderContractor?'checked':''} onchange="toggleUserBuilder('${u.id}',this.checked)">
+          მშენებელი-კონტრაქტორი (ხედავს მხოლოდ ჩაბარებასა და RFI-ს)
+        </label>
+      </div>`:''}
       ${canManageUsers && u.role==='viewer'?`<div class="user-label-row">
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px">
           <input type="checkbox" ${u.canOpenDmIssues?'checked':''} onchange="toggleUserDmPermission('${u.id}',this.checked)">
@@ -10581,6 +10602,13 @@ window.toggleUserQualityInspector = async (uid, checked) => {
   try {
     await updateDoc(doc(db,'users',uid), {qualityInspector: checked});
     if (allUsers[uid]) allUsers[uid].qualityInspector = checked;
+  } catch(e) { alert('შეცდომა: '+e.message); renderUsersPanel(); }
+};
+// Marks a contractor account as a BUILDER-CONTRACTOR (users/{uid}.builderContractor): the database rules then refuse him the revision issues; the screens show him only the project list and, in a project, the two cards.
+window.toggleUserBuilder = async (uid, checked) => {
+  try {
+    await updateDoc(doc(db,'users',uid), {builderContractor: checked});
+    if (allUsers[uid]) allUsers[uid].builderContractor = checked;
   } catch(e) { alert('შეცდომა: '+e.message); renderUsersPanel(); }
 };
 // Marks a User account as a site manager (users/{uid}.siteManager): it can then be chosen as a project's site manager and write that
@@ -11965,7 +11993,7 @@ function revParticipants(p, issue) {
   projectSiteManagerEntries(p).forEach(e => add(e.uid));
   // the contractors: only the company of the issue's discipline (the user's name = the company's name, or the issue's "responsible" name); if none of them is recognised, all the project's contractors (better too many than nobody)
   if (issue.visibility !== 'biograpi') {
-    const contractorUids = Object.entries(p.members || {}).filter(([, role]) => role === 'contractor').map(([uid]) => uid);
+    const contractorUids = Object.entries(p.members || {}).filter(([uid, role]) => role === 'contractor' && !(allUsers[uid] && allUsers[uid].builderContractor === true)).map(([uid]) => uid);   // (a builder-contractor gets no revision notifications)
     const c = p.contractors || {};
     const company = { arch: [c.arch], struct: [c.struct], mp: [c.mp, c.mep], elec: [c.elec, c.mep], mep: [c.mep, c.mp, c.elec] }[issue.disc] || [];
     const names = [...company, issue.person].map(ntNorm).filter(Boolean);
