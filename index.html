@@ -6521,6 +6521,7 @@ window.showProjectSections = async function(pid) {
       let key = card.dataset.ckey;
       if (!key) { const m = (card.getAttribute('onclick') || '').match(/^\s*(\w+)\('[^']*'(?:,\s*'(\w+)')?\)/); if (m) key = m[2] || KEYS[m[1]]; }
       if (isBuilderContractor() && !BUILDER_CARDS.includes(key)) { card.remove(); return; }   // a builder-contractor: only the handover and the RFI cards
+      if (currentGlobalRole === 'contractor' && !isBuilderContractor() && key === 'handover') { card.remove(); return; }   // an ordinary contractor: no handover card (he sees the RFI)
       if (!key) return;
       card.dataset.ckey = key;
       if (off.has(key)) { card.classList.add('project-card-disabled'); card.removeAttribute('onclick'); const cnt = card.querySelector('.project-card-count'); if (cnt) cnt.remove(); }
@@ -11189,7 +11190,7 @@ let hoEditing = null, hoStorageId = null, hoPhotos = [], hoOriginalPhotos = [], 
 let hoCPhotos = [], hoCUploads = 0, hoCSending = false, hoLastSeq = 0;
 const hoStatusOf = h => (h && HO_LABEL[h.status]) ? h.status : 'current';
 const hoCode = (p, h) => [String((p && p.code) || '').trim(), 'W', String(h.seq == null ? '' : h.seq).padStart(3, '0')].filter(Boolean).join('-');
-const hoIsContractorOf = p => currentGlobalRole === 'contractor' && !!p && !!currentUser && (p.memberIds || []).includes(currentUser.uid);
+const hoIsContractorOf = p => currentGlobalRole === 'contractor' && currentUserIsBuilder === true && !!p && !!currentUser && (p.memberIds || []).includes(currentUser.uid);
 const hoIsSiteManagerOf = p => isSiteManagerOf(p);
 const hoCanCreate = p => isAdminLike() || hoIsContractorOf(p);
 const hoCanSetStatus = p => isAdminLike() || hoIsSiteManagerOf(p);
@@ -11206,6 +11207,7 @@ function hoCleanLevel(v) {
 }
 
 window.openHandovers = async pid => {
+  if (currentGlobalRole === 'contractor' && !currentUserIsBuilder) { showToast('ეს განყოფილება შენთვის დახურულია'); return; }
   hoProjectId = pid; hoList = []; hoProject = null; hoViewId = null;
   document.getElementById('hoSearch').value = ''; document.getElementById('hoStatusFilter').value = '';
   document.getElementById('hoTypeFilter').innerHTML = '<option value="">ყველა სამუშაო</option>'; document.getElementById('hoBlockFilter').innerHTML = '<option value="">ყველა ბლოკი</option>'; document.getElementById('hoBlockFilter').dataset.sig = ''; document.getElementById('hoTypeFilter').dataset.sig = '';
@@ -11553,13 +11555,14 @@ let rfCPhotos = [], rfCUploads = 0, rfCSending = false, rfLastSeq = 0;
 const rfStatusOf = h => (h && HO_LABEL[h.status]) ? h.status : 'current';
 const rfCode = (p, h) => [String((p && p.code) || '').trim(), 'RFI', String(h.seq == null ? '' : h.seq).padStart(3, '0')].filter(Boolean).join('-');
 const rfDiscOf = h => RF_DISCS.includes(h && h.disc) ? h.disc : 'other';
-const rfIsReviewerOf = p => currentGlobalRole === 'reviewer' && !!p && !!currentUser && ((p.memberIds || []).includes(currentUser.uid) || p.createdBy === currentUser.uid);
+const rfIsReviewerOf = p => currentGlobalRole === 'reviewer' && !!p && !!currentUser && ((p.memberIds || []).includes(currentUser.uid) || p.createdBy === currentUser.uid || p.mpReviewerUid === currentUser.uid || p.elecReviewerUid === currentUser.uid);   // (the MP and the Electrical reviewer of the project too)
 const rfIsPmOf = p => !!p && !!currentUser && projectPmEntries(p).some(e => e.uid === currentUser.uid);
 const rfIsStaff = p => isAdminLike() || isSiteManagerOf(p) || rfIsReviewerOf(p) || rfIsPmOf(p);   // the Biograpi side
 const rfIsOpenerRole = p => hoIsContractorOf(p) || isSiteManagerOf(p);   // who may OPEN an RFI: a contractor of the project or a site manager of the project
 const rfCanCreate = p => isAdminLike() || rfIsOpenerRole(p);
 const rfCanSetStatus = (p, h) => isAdminLike() || (rfIsOpenerRole(p) && h.createdBy === currentUser?.uid && rfStatusOf(h) !== 'confirmed');   // the opener closes / rejects
-const rfCanComment = (p, h) => isAdminLike() || ((rfIsStaff(p) || hoIsContractorOf(p)) && rfStatusOf(h) !== 'confirmed');
+const rfIsContractorMember = p => currentGlobalRole === 'contractor' && !!p && !!currentUser && (p.memberIds || []).includes(currentUser.uid);   // any contractor of the project (an ordinary one too): sees the RFI and comments, does not open
+const rfCanComment = (p, h) => isAdminLike() || ((rfIsStaff(p) || rfIsContractorMember(p)) && rfStatusOf(h) !== 'confirmed');
 const rfCanEdit = (p, h) => isAdminLike() || (rfIsOpenerRole(p) && h.createdBy === currentUser?.uid && rfStatusOf(h) !== 'confirmed' && hoWithin(h));
 const rfCanEditComment = (p, h, c) => isAdminLike() || (c.authorId === currentUser?.uid && rfCanComment(p, h) && hoWithin(c));
 
@@ -11580,7 +11583,7 @@ window.openRfis = async pid => {
     document.getElementById('rfHdrProject').textContent = (rfProject.name || 'პროექტი') + ' — RFI';
     const may = rfCanCreate(rfProject);
     document.getElementById('btnNewRfi').style.display = may ? '' : 'none';
-    document.getElementById('rfHint').textContent = may ? '' : 'RFI-ს ხსნის ამ პროექტზე მიბმული კონტრაქტორი ან საიტ მენეჯერი. პასუხობს Biograpi-ს მხარე, ხურავს ის, ვინც გახსნა.';
+    document.getElementById('rfHint').textContent = may ? '' : 'RFI-ს ხსნის მშენებელი-კონტრაქტორი ან საიტ მენეჯერი. პასუხობს Biograpi-ს მხარე, ხურავს ის, ვინც გახსნა.';
     await loadRfis();
   } catch (e) { document.getElementById('rfTbody').textContent = 'შეცდომა: ' + e.message; }
 };
@@ -11843,11 +11846,11 @@ window.rfSendComment = async () => {
   if (!text && !rfCPhotos.length) return;
   rfCSending = true; const btn = document.getElementById('rfCSend'); if (btn) btn.disabled = true;
   try {
-    const p = rfProject, role = hoIsContractorOf(p) ? 'კონტრაქტორი' : (isAdminLike() ? 'ადმინი' : (isSiteManagerOf(p) ? 'საიტ მენეჯერი' : (rfIsReviewerOf(p) ? 'რევიზორი' : (rfIsPmOf(p) ? 'პროჯექტ მენეჯერი' : ''))));
+    const p = rfProject, role = rfIsContractorMember(p) ? 'კონტრაქტორი' : (isAdminLike() ? 'ადმინი' : (isSiteManagerOf(p) ? 'საიტ მენეჯერი' : (rfIsReviewerOf(p) ? 'რევიზორი' : (rfIsPmOf(p) ? 'პროჯექტ მენეჯერი' : ''))));
     await addDoc(collection(db, 'projects', rfProjectId, 'rfis', h.id, 'comments'), { text, photos: rfCPhotos, authorId: currentUser.uid, authorName: currentUserName, authorRole: role, createdAt: serverTimestamp() });
     const upd = { commentCount: increment(1), lastCommentAt: serverTimestamp() };
     // an answer of the Biograpi side on a rejected RFI: it is "current" again
-    if (rfStatusOf(h) === 'rejected' && !hoIsContractorOf(p) && h.createdBy !== currentUser.uid) Object.assign(upd, { status: 'current', statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry('current', true)] });
+    if (rfStatusOf(h) === 'rejected' && !rfIsContractorMember(p) && h.createdBy !== currentUser.uid) Object.assign(upd, { status: 'current', statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry('current', true)] });
     await updateDoc(doc(db, 'projects', rfProjectId, 'rfis', h.id), upd);
     const before = rfComments.map(c => c.authorId).filter(Boolean);
     if (upd.status === 'current') rfNotify('status', { ...h, status: 'current' });
