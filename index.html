@@ -1198,6 +1198,7 @@ body.has-footer .site-footer{display:flex}
       <option value="confirmed">დადასტურებული</option>
       <option value="rejected">უარყოფილი</option>
     </select>
+    <select class="fsel" id="rfByFilter" title="ვინ გახსნა RFI"><option value="">ყველა გამხსნელი</option></select>
     <select class="fsel" id="rfDiscFilter">
       <option value="">ყველა დისციპლინა</option>
       <option value="arch">არქიტექტურა</option>
@@ -11552,15 +11553,16 @@ const rfDiscOf = h => RF_DISCS.includes(h && h.disc) ? h.disc : 'other';
 const rfIsReviewerOf = p => currentGlobalRole === 'reviewer' && !!p && !!currentUser && ((p.memberIds || []).includes(currentUser.uid) || p.createdBy === currentUser.uid);
 const rfIsPmOf = p => !!p && !!currentUser && projectPmEntries(p).some(e => e.uid === currentUser.uid);
 const rfIsStaff = p => isAdminLike() || isSiteManagerOf(p) || rfIsReviewerOf(p) || rfIsPmOf(p);   // the Biograpi side
-const rfCanCreate = p => isAdminLike() || hoIsContractorOf(p);
-const rfCanSetStatus = (p, h) => isAdminLike() || (hoIsContractorOf(p) && h.createdBy === currentUser?.uid && rfStatusOf(h) !== 'confirmed');   // the opener closes / rejects
+const rfIsOpenerRole = p => hoIsContractorOf(p) || isSiteManagerOf(p);   // who may OPEN an RFI: a contractor of the project or a site manager of the project
+const rfCanCreate = p => isAdminLike() || rfIsOpenerRole(p);
+const rfCanSetStatus = (p, h) => isAdminLike() || (rfIsOpenerRole(p) && h.createdBy === currentUser?.uid && rfStatusOf(h) !== 'confirmed');   // the opener closes / rejects
 const rfCanComment = (p, h) => isAdminLike() || ((rfIsStaff(p) || hoIsContractorOf(p)) && rfStatusOf(h) !== 'confirmed');
-const rfCanEdit = (p, h) => isAdminLike() || (hoIsContractorOf(p) && h.createdBy === currentUser?.uid && rfStatusOf(h) !== 'confirmed' && hoWithin(h));
+const rfCanEdit = (p, h) => isAdminLike() || (rfIsOpenerRole(p) && h.createdBy === currentUser?.uid && rfStatusOf(h) !== 'confirmed' && hoWithin(h));
 const rfCanEditComment = (p, h, c) => isAdminLike() || (c.authorId === currentUser?.uid && rfCanComment(p, h) && hoWithin(c));
 
 window.openRfis = async pid => {
   rfProjectId = pid; rfList = []; rfProject = null; rfViewId = null;
-  document.getElementById('rfSearch').value = ''; document.getElementById('rfStatusFilter').value = ''; document.getElementById('rfDiscFilter').value = '';
+  document.getElementById('rfSearch').value = ''; document.getElementById('rfStatusFilter').value = ''; document.getElementById('rfDiscFilter').value = ''; document.getElementById('rfByFilter').value = ''; document.getElementById('rfByFilter').dataset.sig = '';
   document.getElementById('btnNewRfi').style.display = 'none';
   document.getElementById('rfHint').textContent = ''; document.getElementById('rfCount').textContent = '';
   document.getElementById('rfTbody').textContent = 'იტვირთება...';
@@ -11575,7 +11577,7 @@ window.openRfis = async pid => {
     document.getElementById('rfHdrProject').textContent = (rfProject.name || 'პროექტი') + ' — RFI';
     const may = rfCanCreate(rfProject);
     document.getElementById('btnNewRfi').style.display = may ? '' : 'none';
-    document.getElementById('rfHint').textContent = may ? '' : 'RFI-ს ხსნის ამ პროექტზე მიბმული კონტრაქტორი. პასუხობს Biograpi-ს მხარე, ხურავს ის, ვინც გახსნა.';
+    document.getElementById('rfHint').textContent = may ? '' : 'RFI-ს ხსნის ამ პროექტზე მიბმული კონტრაქტორი ან საიტ მენეჯერი. პასუხობს Biograpi-ს მხარე, ხურავს ის, ვინც გახსნა.';
     await loadRfis();
   } catch (e) { document.getElementById('rfTbody').textContent = 'შეცდომა: ' + e.message; }
 };
@@ -11596,12 +11598,24 @@ async function loadRfis() {
 }
 function rfFiltered() {
   const words = document.getElementById('rfSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const st = document.getElementById('rfStatusFilter').value, dc = document.getElementById('rfDiscFilter').value;
+  const st = document.getElementById('rfStatusFilter').value, dc = document.getElementById('rfDiscFilter').value, by = document.getElementById('rfByFilter').value;
   const text = h => [rfCode(rfProject, h), discL[rfDiscOf(h)], h.title, h.desc, h.createdByName, HO_LABEL[rfStatusOf(h)]].join(' ').toLowerCase();
-  return rfList.filter(h => (!st || rfStatusOf(h) === st) && (!dc || rfDiscOf(h) === dc) && words.every(w => text(h).includes(w)))
+  return rfList.filter(h => (!st || rfStatusOf(h) === st) && (!dc || rfDiscOf(h) === dc) && (!by || h.createdBy === by) && words.every(w => text(h).includes(w)))
     .sort((a, b) => rfSortDesc ? (b.seq || 0) - (a.seq || 0) : (a.seq || 0) - (b.seq || 0));
 }
+function rfFillByFilter() {   // the "who opened it" filter: everybody who has opened an RFI in this project (the choice is kept)
+  const sel = document.getElementById('rfByFilter'), cur = sel.value, seen = new Map();
+  rfList.forEach(h => { if (h.createdBy && !seen.has(h.createdBy)) seen.set(h.createdBy, h.createdByName || '—'); });
+  const names = [...seen.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'ka'));
+  const sig = names.map(([u, n]) => u + n).join('|');
+  if (sel.dataset.sig !== sig) {
+    sel.innerHTML = '<option value="">ყველა გამხსნელი</option>' + names.map(([u, n]) => `<option value="${esc(u)}">${esc(n)}</option>`).join('');
+    sel.dataset.sig = sig;
+    sel.value = seen.has(cur) ? cur : '';
+  }
+}
 function renderRfiList() {
+  rfFillByFilter();
   const rows = rfFiltered();
   document.getElementById('rfCount').textContent = `სულ RFI: ${rfList.length}` + (rows.length !== rfList.length ? ` (ნაჩვენებია: ${rows.length})` : '');
   const head = document.getElementById('rfHeadNumber'); head.classList.toggle('sort-desc', rfSortDesc); head.classList.toggle('sort-asc', !rfSortDesc);
@@ -11618,7 +11632,7 @@ function renderRfiList() {
   }).join('') : `<div style="padding:20px;color:var(--ink-light);font-size:13px">${rfList.length ? 'ძებნით არაფერი მოიძებნა' : 'RFI ჯერ არ არის'}</div>`;
 }
 ['rfSearch'].forEach(id => document.getElementById(id).addEventListener('input', renderRfiList));
-['rfStatusFilter', 'rfDiscFilter'].forEach(id => document.getElementById(id).addEventListener('change', renderRfiList));
+['rfStatusFilter', 'rfDiscFilter', 'rfByFilter'].forEach(id => document.getElementById(id).addEventListener('change', renderRfiList));
 document.getElementById('rfHeadNumber').addEventListener('click', () => { rfSortDesc = !rfSortDesc; renderRfiList(); });
 
 // ── the form (open / change an RFI) ──
@@ -11634,7 +11648,7 @@ function rfRenderThumbs() {
   }));
 }
 window.openRfiForm = id => {
-  if (!rfCanCreate(rfProject) && !id) { showToast('RFI-ს გახსნა შეუძლია მხოლოდ ამ პროექტზე მიბმულ კონტრაქტორს'); return; }
+  if (!rfCanCreate(rfProject) && !id) { showToast('RFI-ს გახსნა შეუძლია მხოლოდ ამ პროექტზე მიბმულ კონტრაქტორს ან საიტ მენეჯერს'); return; }
   rfEditing = id ? rfList.find(h => h.id === id) : null;
   if (id && (!rfEditing || !rfCanEdit(rfProject, rfEditing))) { showToast('RFI-ს შეცვლა შეუძლებელია'); return; }
   rfStorageId = rfEditing ? rfEditing.id : doc(collection(db, 'projects', rfProjectId, 'rfis')).id;
@@ -11726,7 +11740,7 @@ function rfRenderView(h) {
   document.getElementById('rfViewTitle').textContent = rfCode(p, h) + ' — ' + (h.title || '');
   const keepText = (document.getElementById('rfNewComment') || {}).value || '';
   const fact = (l, v) => `<div class="detail-section" style="margin:0"><div class="detail-label">${l}</div><div class="detail-val">${v}</div></div>`;
-  const opener = hoIsContractorOf(p) && h.createdBy === currentUser?.uid;
+  const opener = rfIsOpenerRole(p) && h.createdBy === currentUser?.uid;
   const btnLabel = { current: 'მიმდინარე', confirmed: '✓ პასუხი მაკმაყოფილებს: დახურვა', rejected: '✕ პასუხი არ მაკმაყოფილებს' };
   const btns = (isAdminLike() ? ['current', 'confirmed', 'rejected'] : ['confirmed', 'rejected']);
   document.getElementById('rfViewBody').innerHTML = `
@@ -11812,7 +11826,7 @@ window.rfSendComment = async () => {
     await addDoc(collection(db, 'projects', rfProjectId, 'rfis', h.id, 'comments'), { text, photos: rfCPhotos, authorId: currentUser.uid, authorName: currentUserName, authorRole: role, createdAt: serverTimestamp() });
     const upd = { commentCount: increment(1), lastCommentAt: serverTimestamp() };
     // an answer of the Biograpi side on a rejected RFI: it is "current" again
-    if (rfStatusOf(h) === 'rejected' && !hoIsContractorOf(p)) Object.assign(upd, { status: 'current', statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry('current', true)] });
+    if (rfStatusOf(h) === 'rejected' && !hoIsContractorOf(p) && h.createdBy !== currentUser.uid) Object.assign(upd, { status: 'current', statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry('current', true)] });
     await updateDoc(doc(db, 'projects', rfProjectId, 'rfis', h.id), upd);
     const before = rfComments.map(c => c.authorId).filter(Boolean);
     if (upd.status === 'current') rfNotify('status', { ...h, status: 'current' });
