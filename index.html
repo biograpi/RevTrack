@@ -1198,7 +1198,10 @@ body.has-footer .site-footer{display:flex}
       <option value="confirmed">დადასტურებული</option>
       <option value="rejected">უარყოფილი</option>
     </select>
-    <select class="fsel" id="rfByFilter" title="ვინ გახსნა RFI"><option value="">ყველა გამხსნელი</option></select>
+    <div class="multisel" id="rfByBox">
+      <select class="fsel" id="rfByBtn" title="ვინ გახსნა RFI"><option>ყველა გამხსნელი</option></select>
+      <div class="multisel-panel" id="rfByPanel" hidden></div>
+    </div>
     <select class="fsel" id="rfDiscFilter">
       <option value="">ყველა დისციპლინა</option>
       <option value="arch">არქიტექტურა</option>
@@ -6492,7 +6495,7 @@ window.showProjectSections = async function(pid) {
       <div class="project-card-count" id="pcount-rfi"></div>
       <div class="project-card-body">
         <div class="project-card-name">RFI — ინფორმაციის ან განმარტების მოთხოვნა</div>
-        <div class="project-card-creator">კონტრაქტორი სვამს კითხვას, Biograpi პასუხობს</div>
+        <div class="project-card-creator">კონტრაქტორი და საიტი სვამს კითხვას, PM პასუხობს</div>
       </div>
     </div>
     ${canReadDevelopment() ? `<div class="project-card project-card-filled" ${cardStyle} onclick="openDevelopment('${pid}')">
@@ -11562,7 +11565,7 @@ const rfCanEditComment = (p, h, c) => isAdminLike() || (c.authorId === currentUs
 
 window.openRfis = async pid => {
   rfProjectId = pid; rfList = []; rfProject = null; rfViewId = null;
-  document.getElementById('rfSearch').value = ''; document.getElementById('rfStatusFilter').value = ''; document.getElementById('rfDiscFilter').value = ''; document.getElementById('rfByFilter').value = ''; document.getElementById('rfByFilter').dataset.sig = '';
+  document.getElementById('rfSearch').value = ''; document.getElementById('rfStatusFilter').value = ''; document.getElementById('rfDiscFilter').value = ''; rfByTicked = new Set(); document.getElementById('rfByPanel').dataset.sig = ''; document.getElementById('rfByPanel').hidden = true;
   document.getElementById('btnNewRfi').style.display = 'none';
   document.getElementById('rfHint').textContent = ''; document.getElementById('rfCount').textContent = '';
   document.getElementById('rfTbody').textContent = 'იტვირთება...';
@@ -11598,22 +11601,40 @@ async function loadRfis() {
 }
 function rfFiltered() {
   const words = document.getElementById('rfSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const st = document.getElementById('rfStatusFilter').value, dc = document.getElementById('rfDiscFilter').value, by = document.getElementById('rfByFilter').value;
+  const st = document.getElementById('rfStatusFilter').value, dc = document.getElementById('rfDiscFilter').value, by = rfByTicked;
   const text = h => [rfCode(rfProject, h), discL[rfDiscOf(h)], h.title, h.desc, h.createdByName, HO_LABEL[rfStatusOf(h)]].join(' ').toLowerCase();
-  return rfList.filter(h => (!st || rfStatusOf(h) === st) && (!dc || rfDiscOf(h) === dc) && (!by || h.createdBy === by) && words.every(w => text(h).includes(w)))
+  return rfList.filter(h => (!st || rfStatusOf(h) === st) && (!dc || rfDiscOf(h) === dc) && (!by.size || by.has(h.createdBy)) && words.every(w => text(h).includes(w)))
     .sort((a, b) => rfSortDesc ? (b.seq || 0) - (a.seq || 0) : (a.seq || 0) - (b.seq || 0));
 }
-function rfFillByFilter() {   // the "who opened it" filter: everybody who has opened an RFI in this project (the choice is kept)
-  const sel = document.getElementById('rfByFilter'), cur = sel.value, seen = new Map();
+// The "who opened it" filter: a drop-down with a tick-box for everybody who has opened an RFI in this project (the same kind as the discipline filter of the issue lists). Nothing ticked = everybody.
+let rfByTicked = new Set();
+function rfFillByFilter() {
+  const panel = document.getElementById('rfByPanel'), seen = new Map();
   rfList.forEach(h => { if (h.createdBy && !seen.has(h.createdBy)) seen.set(h.createdBy, h.createdByName || '—'); });
   const names = [...seen.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'ka'));
+  [...rfByTicked].forEach(u => { if (!seen.has(u)) rfByTicked.delete(u); });
   const sig = names.map(([u, n]) => u + n).join('|');
-  if (sel.dataset.sig !== sig) {
-    sel.innerHTML = '<option value="">ყველა გამხსნელი</option>' + names.map(([u, n]) => `<option value="${esc(u)}">${esc(n)}</option>`).join('');
-    sel.dataset.sig = sig;
-    sel.value = seen.has(cur) ? cur : '';
+  if (panel.dataset.sig !== sig) {
+    panel.innerHTML = names.map(([u, n]) => `<label><input type="checkbox" value="${esc(u)}"${rfByTicked.has(u) ? ' checked' : ''}> ${esc(n)}</label>`).join('') + '<button type="button" class="multisel-clear" id="rfByClear">გასუფთავება</button>';
+    panel.dataset.sig = sig;
+    document.getElementById('rfByClear').addEventListener('click', () => { rfByTicked.clear(); panel.querySelectorAll('input').forEach(b => { b.checked = false; }); rfByLabel(); renderRfiList(); });
   }
+  rfByLabel();
 }
+function rfByLabel() {
+  const names = [...document.querySelectorAll('#rfByPanel label')].filter(l => l.querySelector('input').checked).map(l => l.textContent.trim());
+  document.getElementById('rfByBtn').options[0].textContent = names.length ? names.join(', ') : 'ყველა გამხსნელი';
+}
+(function setupRfByFilter() {
+  const btn = document.getElementById('rfByBtn'), panel = document.getElementById('rfByPanel');
+  btn.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); btn.focus(); panel.hidden = !panel.hidden; });
+  btn.addEventListener('click', e => e.stopPropagation());
+  btn.addEventListener('keydown', e => { if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); panel.hidden = !panel.hidden; } });
+  panel.addEventListener('click', e => e.stopPropagation());
+  panel.addEventListener('change', () => { rfByTicked = new Set([...panel.querySelectorAll('input:checked')].map(b => b.value)); rfByLabel(); renderRfiList(); });
+  document.addEventListener('click', () => { panel.hidden = true; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') panel.hidden = true; });
+})();
 function renderRfiList() {
   rfFillByFilter();
   const rows = rfFiltered();
@@ -11632,7 +11653,7 @@ function renderRfiList() {
   }).join('') : `<div style="padding:20px;color:var(--ink-light);font-size:13px">${rfList.length ? 'ძებნით არაფერი მოიძებნა' : 'RFI ჯერ არ არის'}</div>`;
 }
 ['rfSearch'].forEach(id => document.getElementById(id).addEventListener('input', renderRfiList));
-['rfStatusFilter', 'rfDiscFilter', 'rfByFilter'].forEach(id => document.getElementById(id).addEventListener('change', renderRfiList));
+['rfStatusFilter', 'rfDiscFilter'].forEach(id => document.getElementById(id).addEventListener('change', renderRfiList));
 document.getElementById('rfHeadNumber').addEventListener('click', () => { rfSortDesc = !rfSortDesc; renderRfiList(); });
 
 // ── the form (open / change an RFI) ──
