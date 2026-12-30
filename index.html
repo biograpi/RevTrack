@@ -11566,7 +11566,8 @@ const rfIsOpenerRole = p => hoIsContractorOf(p) || isSiteManagerOf(p) || RFI_OPE
 const rfCanCreate = p => isAdminLike() || rfIsOpenerRole(p);
 const rfCanSetStatus = (p, h) => isAdminLike() || (rfIsOpenerRole(p) && h.createdBy === currentUser?.uid && rfStatusOf(h) !== 'confirmed');   // the opener closes / rejects
 const rfIsContractorMember = p => (currentGlobalRole === 'contractor' && !!p && !!currentUser && (p.memberIds || []).includes(currentUser.uid)) || (!!currentUser && RFI_OPENER_EMAILS.includes(currentUser.email));   // any contractor of the project (an ordinary one too): sees the RFI and comments, does not open
-const rfCanComment = (p, h) => isAdminLike() || ((rfIsStaff(p) || rfIsContractorMember(p)) && rfStatusOf(h) !== 'confirmed');
+// EVERYBODY who can see the RFI may write a comment on it (for now): every approved account; a contractor only if he is attached to the project
+const rfCanComment = (p, h) => isAdminLike() || ((currentGlobalRole !== 'contractor' || rfIsContractorMember(p)) && rfStatusOf(h) !== 'confirmed');
 const rfCanEdit = (p, h) => isAdminLike() || (rfIsOpenerRole(p) && h.createdBy === currentUser?.uid && rfStatusOf(h) !== 'confirmed' && hoWithin(h));
 const rfCanEditComment = (p, h, c) => isAdminLike() || (c.authorId === currentUser?.uid && rfCanComment(p, h) && hoWithin(c));
 
@@ -11850,11 +11851,11 @@ window.rfSendComment = async () => {
   if (!text && !rfCPhotos.length) return;
   rfCSending = true; const btn = document.getElementById('rfCSend'); if (btn) btn.disabled = true;
   try {
-    const p = rfProject, role = rfIsContractorMember(p) ? 'კონტრაქტორი' : (isAdminLike() ? 'ადმინი' : (isSiteManagerOf(p) ? 'საიტ მენეჯერი' : (rfIsReviewerOf(p) ? 'რევიზორი' : (rfIsPmOf(p) ? 'პროჯექტ მენეჯერი' : ''))));
+    const p = rfProject, role = rfIsContractorMember(p) ? 'კონტრაქტორი' : (isAdminLike() ? 'ადმინი' : (isSiteManagerOf(p) ? 'საიტ მენეჯერი' : (rfIsReviewerOf(p) ? 'რევიზორი' : (rfIsPmOf(p) ? 'პროჯექტ მენეჯერი' : (currentGlobalRole === 'design_manager' ? 'დიზაინ მენეჯერი' : '')))));
     await addDoc(collection(db, 'projects', rfProjectId, 'rfis', h.id, 'comments'), { text, photos: rfCPhotos, authorId: currentUser.uid, authorName: currentUserName, authorRole: role, createdAt: serverTimestamp() });
     const upd = { commentCount: increment(1), lastCommentAt: serverTimestamp() };
     // an answer of the Biograpi side on a rejected RFI: it is "current" again
-    if (rfStatusOf(h) === 'rejected' && !rfIsContractorMember(p) && h.createdBy !== currentUser.uid) Object.assign(upd, { status: 'current', statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry('current', true)] });
+    if (rfStatusOf(h) === 'rejected' && rfIsStaff(p) && !rfIsContractorMember(p) && h.createdBy !== currentUser.uid) Object.assign(upd, { status: 'current', statusAt: serverTimestamp(), statusBy: currentUser.uid, statusByName: currentUserName, statusLog: [...(h.statusLog || []), hoLogEntry('current', true)] });
     await updateDoc(doc(db, 'projects', rfProjectId, 'rfis', h.id), upd);
     const before = rfComments.map(c => c.authorId).filter(Boolean);
     if (upd.status === 'current') rfNotify('status', { ...h, status: 'current' });
