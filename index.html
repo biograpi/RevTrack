@@ -2826,6 +2826,7 @@ const ADMIN_EMAILS = ['biograpirev@gmail.com']; // ← admins
 // becoming "admin" — they keep showing up as "რევიზორი" everywhere (project
 // creation, badges, etc.), this only widens what they're PERMITTED to do.
 const SUPER_REVIEWER_EMAILS = ['d.avalishvili@biograpi.ge'];
+const RFI_OPENER_EMAILS = ['t.shaloshvili@biograpi.ge'];   // people who may open an RFI in EVERY project (the same list is in firestore.rules / storage.rules)
 // The version shown next to the name in both headers. The publishing workflow on GitHub (.github/workflows/pages.yml) replaces the
 // placeholder below with the number of commits in the repository, so the header reads 1.0.<number> and goes up by one with every
 // upload. Opened any other way (a local copy), the placeholder stays and the header just shows "1.0".
@@ -11558,10 +11559,10 @@ const rfDiscOf = h => RF_DISCS.includes(h && h.disc) ? h.disc : 'other';
 const rfIsReviewerOf = p => currentGlobalRole === 'reviewer' && !!p && !!currentUser && ((p.memberIds || []).includes(currentUser.uid) || p.createdBy === currentUser.uid || p.mpReviewerUid === currentUser.uid || p.elecReviewerUid === currentUser.uid);   // (the MP and the Electrical reviewer of the project too)
 const rfIsPmOf = p => !!p && !!currentUser && projectPmEntries(p).some(e => e.uid === currentUser.uid);
 const rfIsStaff = p => isAdminLike() || isSiteManagerOf(p) || rfIsReviewerOf(p) || rfIsPmOf(p);   // the Biograpi side
-const rfIsOpenerRole = p => hoIsContractorOf(p) || isSiteManagerOf(p);   // who may OPEN an RFI: a contractor of the project or a site manager of the project
+const rfIsOpenerRole = p => hoIsContractorOf(p) || isSiteManagerOf(p) || RFI_OPENER_EMAILS.includes(currentUser?.email);   // who may OPEN an RFI: a contractor of the project or a site manager of the project
 const rfCanCreate = p => isAdminLike() || rfIsOpenerRole(p);
 const rfCanSetStatus = (p, h) => isAdminLike() || (rfIsOpenerRole(p) && h.createdBy === currentUser?.uid && rfStatusOf(h) !== 'confirmed');   // the opener closes / rejects
-const rfIsContractorMember = p => currentGlobalRole === 'contractor' && !!p && !!currentUser && (p.memberIds || []).includes(currentUser.uid);   // any contractor of the project (an ordinary one too): sees the RFI and comments, does not open
+const rfIsContractorMember = p => (currentGlobalRole === 'contractor' && !!p && !!currentUser && (p.memberIds || []).includes(currentUser.uid)) || (!!currentUser && RFI_OPENER_EMAILS.includes(currentUser.email));   // any contractor of the project (an ordinary one too): sees the RFI and comments, does not open
 const rfCanComment = (p, h) => isAdminLike() || ((rfIsStaff(p) || rfIsContractorMember(p)) && rfStatusOf(h) !== 'confirmed');
 const rfCanEdit = (p, h) => isAdminLike() || (rfIsOpenerRole(p) && h.createdBy === currentUser?.uid && rfStatusOf(h) !== 'confirmed' && hoWithin(h));
 const rfCanEditComment = (p, h, c) => isAdminLike() || (c.authorId === currentUser?.uid && rfCanComment(p, h) && hoWithin(c));
