@@ -371,7 +371,7 @@ select.fsel{border:1px solid var(--rule);border-radius:var(--r);padding:7px 9px;
 .nt-ok{border:1px solid var(--rule);background:var(--white);border-radius:var(--r);cursor:pointer;font-size:12px;padding:2px 7px}
 .nt-empty{padding:18px 12px;color:var(--ink-light);font-size:12.5px}
 /* ── HANDOVER OF COMPLETED WORKS: the list and the status colours (current = blue, confirmed = green, rejected = red) ── */
-.ho-grid-row{display:grid;grid-template-columns:130px 160px 80px 90px minmax(140px,1fr) 130px 150px 46px;align-items:center;gap:10px;padding:0 8px;min-height:44px}
+.ho-grid-row{display:grid;grid-template-columns:130px 160px 80px 90px minmax(140px,1fr) 130px 150px 84px;align-items:center;gap:10px;padding:0 8px;min-height:44px}
 .ho-grid-row>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ho-scroll .issue-header-row,.ho-scroll #hoTbody{min-width:900px}
 .rf-grid-row{display:grid;grid-template-columns:130px 190px minmax(160px,1fr) 130px 150px 46px;align-items:center;gap:10px;padding:0 8px;min-height:44px}
@@ -1113,7 +1113,7 @@ body.has-footer .site-footer{display:flex}
   </div>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <button class="btn-primary" id="btnNewHandover" style="display:none" onclick="openHandoverForm(null)">+ ახალი საკითხი</button>
-    <div class="stats-row"><span class="stat-chip closed" id="hoCount">0</span></div>
+    <div class="stats-row"><span class="stat-chip closed" id="hoCount">0</span><button class="btn-secondary" id="btnHoZip" style="display:none;margin-left:8px;padding:5px 11px;font-size:12px" onclick="hoDownloadZip()" title="ჩამოწერს სიაში ახლა ნაჩვენებ საკითხებს, თითო PDF, ერთ ZIP-ში">⬇ PDF (ZIP)</button></div>
   </div>
 </div>
 <div class="issues-wrap">
@@ -1165,6 +1165,7 @@ body.has-footer .site-footer{display:flex}
     <div class="modal-header"><h2 id="hoViewTitle"></h2><button class="modal-close" onclick="hoViewClose()">✕</button></div>
     <div class="modal-body" id="hoViewBody"></div>
     <div class="modal-footer">
+      <button class="btn-secondary" id="btnHoViewPdf" style="display:none">⬇ PDF</button>
       <button class="btn-secondary" id="btnHoViewEdit" style="display:none">✎ რედაქტირება</button>
       <button class="btn-secondary" id="btnHoViewDelete" style="display:none;color:var(--warn)">🗑 წაშლა</button>
       <button class="btn-secondary" onclick="hoViewClose()">დახურვა</button>
@@ -11267,6 +11268,7 @@ function renderHandoverList() {
     bsel.value = blocks.includes(bkeep) ? bkeep : ''; bsel.dataset.sig = blocks.join('|');
   }
   const rows = hoFiltered();
+  document.getElementById('btnHoZip').style.display = hoCanPdf(hoProject) && rows.length ? '' : 'none';
   document.getElementById('hoCount').textContent = `სულ საკითხი: ${hoList.length}` + (rows.length !== hoList.length ? ` (ნაჩვენებია: ${rows.length})` : '');
   const head = document.getElementById('hoHeadNumber'); head.classList.toggle('sort-desc', hoSortDesc); head.classList.toggle('sort-asc', !hoSortDesc);
   document.getElementById('hoTbody').innerHTML = rows.length ? rows.map(h => {
@@ -11279,7 +11281,7 @@ function renderHandoverList() {
       <div class="issue-title-cell" title="${esc(h.title)}">${esc(h.title)}</div>
       <div><span class="ho-chip ${st}">${HO_LABEL[st]}</span></div>
       <div><div class="issue-title-cell" style="font-size:12px">${esc(h.createdByName || '')}</div><div class="rp-sub">${esc(hoFmtDay(h.createdAt))}</div></div>
-      <div style="font-size:12px;color:var(--ink-light)">${h.commentCount ? h.commentCount : ''}</div>
+      <div style="font-size:12px;color:var(--ink-light);display:flex;align-items:center;gap:6px">${h.commentCount ? h.commentCount : ''}${hoCanPdf(hoProject) ? `<button type="button" class="comment-del" title="PDF-ის ჩამოწერა" style="color:var(--accent);font-size:15px" onclick="event.stopPropagation();hoDownloadPdf('${h.id}')">⬇</button>` : ''}</div>
     </div>`;
   }).join('') : `<div style="padding:20px;color:var(--ink-light);font-size:13px">${hoList.length ? 'ძებნით არაფერი მოიძებნა' : 'საკითხი ჯერ არ არის'}</div>`;
 }
@@ -11443,6 +11445,7 @@ function hoRenderView(h) {
   const ed = document.getElementById('btnHoViewEdit'), dl = document.getElementById('btnHoViewDelete');
   ed.style.display = hoCanEdit(p, h) ? '' : 'none'; ed.onclick = () => openHandoverForm(h.id);
   dl.style.display = isAdminLike() ? '' : 'none'; dl.onclick = () => hoDeleteIssue(h.id);
+  const pdfb = document.getElementById('btnHoViewPdf'); pdfb.style.display = hoCanPdf(p) ? '' : 'none'; pdfb.onclick = () => hoDownloadPdf(h.id);
   hoRenderCThumbs();
 }
 function hoCommentHtml(h, c) {
@@ -11962,7 +11965,7 @@ function renderRfiPdf(JsPDF, rfi, assets) {
   const ensure = h => { if (y + h > BOTTOM) newPage(); };
 
   // title
-  const titleLines = wrap(RFI_TITLE, CW, 'bold', 15);
+  const titleLines = wrap(rfi.pdfTitle || RFI_TITLE, CW, 'bold', 15);
   y += 5; font('bold', 15, ACCENT);
   titleLines.forEach(t => { doc.text(t, W / 2, y, { align: 'center' }); y += lineH(15); });
   y += 4;
@@ -11980,12 +11983,15 @@ function renderRfiPdf(JsPDF, rfi, assets) {
     y += 1.6; doc.setDrawColor(...RULE); doc.setLineWidth(0.2); doc.line(ML, y, W - MR, y);
   };
   doc.setDrawColor(...RULE); doc.setLineWidth(0.2); doc.line(ML, y, W - MR, y);
+  if (rfi.infoRows) rfi.infoRows.forEach(r => infoRow(r.label, wrap(r.value || '—', VALUE_W, r.color ? 'bold' : 'normal', 10), r.color ? STC[r.color] : null));   // (the handover: its own rows)
+  else {
   infoRow('ნომერი', [rfi.code]);
   infoRow('ობიექტი', wrap(rfi.projectName || '—', VALUE_W, 'normal', 10));
   infoRow('მისამართი', wrap(rfi.address || '—', VALUE_W, 'normal', 10));
   infoRow('გახსნა', wrap(`${rfi.createdByName || '—'}, ${rfi.createdAt || ''}`, VALUE_W, 'normal', 10));
   infoRow('დისციპლინა (ვისთან)', wrap(rfi.discLabel || '—', VALUE_W, 'normal', 10));
   infoRow('სტატუსი', [HO_LABEL[rfi.status] || rfi.status], STC[rfi.status]);
+  }
   y += 7;
   const heading = (text, needBelow) => { ensure(9 + needBelow); doc.setFillColor(...ACCENT); doc.rect(ML, y, 1.6, 6, 'F'); font('bold', 12, ACCENT); doc.text(text, ML + 4.5, y + 4.7); y += 10; };
   const para = text => {
@@ -12005,13 +12011,13 @@ function renderRfiPdf(JsPDF, rfi, assets) {
     y += ih + 4;
   };
   // the question
-  heading('სათაური და შეკითხვა', 16);
+  heading(rfi.qHeading || 'სათაური და შეკითხვა', 16);
   font('bold', 11, INK); wrap(rfi.title || '—', CW, 'bold', 11).forEach(l => { ensure(lineH(11)); font('bold', 11, INK); doc.text(l, ML, y + 3.8); y += lineH(11); });
   y += 2; para(rfi.desc);
   if ((rfi.photos || []).length) { y += 1; (rfi.photos || []).forEach(photoBlock); }
   // the answers and comments, in order, each with its author, role and time
   y += 3;
-  heading('პასუხები და კომენტარები', 20);
+  heading(rfi.cHeading || 'პასუხები და კომენტარები', 20);
   if (!(rfi.comments || []).length) { font('normal', 10, GRAY); doc.text('—', ML, y + 3.6); y += 8; }
   (rfi.comments || []).forEach((c, i) => {
     ensure(7 + 4.5 + 10);
@@ -12038,7 +12044,7 @@ function renderRfiPdf(JsPDF, rfi, assets) {
   for (let pg = 1; pg <= pages; pg++) {
     doc.setPage(pg);
     if (assets.logo && assets.logo.dataUrl) { const LOGO_H = 11, logoW = LOGO_H * assets.logo.width / assets.logo.height; doc.addImage(assets.logo.dataUrl, 'PNG', ML, 9.5, logoW, LOGO_H, undefined, 'FAST'); }
-    font('bold', 9.5, ACCENT); doc.text(`RFI #${rfi.code}`, W - MR, 13.5, { align: 'right' });
+    font('bold', 9.5, ACCENT); doc.text(`${rfi.headTag || 'RFI'} #${rfi.code}`, W - MR, 13.5, { align: 'right' });
     font('normal', 8, GRAY); doc.text(shortName, W - MR, 18, { align: 'right' });
     doc.setDrawColor(...RULE); doc.setLineWidth(0.3); doc.line(ML, 25, W - MR, 25);
     doc.line(ML, 285, W - MR, 285);
@@ -12048,6 +12054,78 @@ function renderRfiPdf(JsPDF, rfi, assets) {
   }
   return doc;
 }
+
+// ══ HANDOVER: the PDF of one issue and a ZIP of many ══
+// The same page as the RFI's and the reports' (the fonts, the Biograpi logo, the header with the object, the footer): the facts, the request with its pictures, the comments, the history of the status.
+// Who may: the project managers, the site managers, the admin and the super-reviewer. The ZIP holds one PDF per issue, for the issues the list shows NOW (the filters count); it is made here, in the browser.
+const hoCanPdf = p => !!p && (isAdminLike() || rfIsPmOf(p) || isSiteManagerOf(p));
+async function hoPdfData(h, comments) {
+  const load = async urls => { const o = []; for (const u of (urls || [])) o.push(await loadReportPhoto({ url: u, caption: '' })); return o; };
+  const p = hoProject, st = hoStatusOf(h), log = h.statusLog || [];
+  const lastBy = status => { for (let i = log.length - 1; i >= 0; i--) if (log[i].status === status) return log[i]; return null; };
+  const conf = st === 'confirmed' ? lastBy('confirmed') : null;
+  const data = {
+    code: hoCode(p, h), title: h.title || '', desc: h.desc || '', status: st, projectName: (p && p.name) || '', address: (p && p.address) || '',
+    pdfTitle: 'შესრულებული სამუშაოს ჩაბარება', headTag: 'ჩაბარება', qHeading: 'სათაური და განმარტება', cHeading: 'კომენტარები',
+    infoRows: [
+      { label: 'ნომერი', value: hoCode(p, h) },
+      { label: 'ობიექტი', value: (p && p.name) || '—' },
+      { label: 'მისამართი', value: (p && p.address) || '—' },
+      { label: 'სამუშაოს ტიპი', value: h.workType || '—' },
+      { label: 'ბლოკი', value: h.block || '—' },
+      { label: 'ნიშნული', value: h.level || '—' },
+      { label: 'გახსნა', value: `${h.createdByName || '—'}, ${hoFmt(h.createdAt)}` },
+      { label: 'სტატუსი', value: HO_LABEL[st], color: st },
+      { label: 'დაადასტურა', value: conf ? `${conf.byName || '—'}, ${hoFmt(conf.at)}` : (st === 'confirmed' ? `${h.statusByName || '—'}, ${hoFmt(h.statusAt)}` : '—') },
+    ],
+    photos: await load(h.photos),
+    log: [{ at: hoFmt(h.createdAt), status: 'current', byName: h.createdByName || '', note: 'გახსნა' }, ...log.map(e => ({ at: hoFmt(e.at), status: e.status, byName: e.byName || '', note: e.auto ? 'ახალი კომენტარი' : '' }))],
+    comments: []
+  };
+  for (const c of comments) data.comments.push({ authorName: c.authorName || '', role: c.authorRole || '', at: hoFmt(c.createdAt), text: c.text || '', photos: await load(c.photos) });
+  await shrinkPhotosForPdf([...data.photos, ...data.comments.flatMap(c => c.photos)]);
+  return data;
+}
+async function hoLoadComments(h) {
+  if (hoViewId === h.id && hoComments.length) return hoComments;
+  if (!h.commentCount) return [];
+  const snap = await getDocs(query(collection(db, 'projects', hoProjectId, 'handovers', h.id, 'comments'), orderBy('createdAt', 'asc')));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+async function hoMakePdf(h, fonts) {
+  const data = await hoPdfData(h, await hoLoadComments(h));
+  return renderRfiPdf(window.jspdf.jsPDF, data, { fontRegular: fonts.regular, fontBold: fonts.bold, logo: REPORT_LOGO, downloadedOn: todayDotted() });
+}
+const hoFileName = h => hoCode(hoProject, h).replace(/[^\w-]+/g, '_');   // e.g. MZK-W-001
+window.hoDownloadPdf = async id => {
+  const h = hoList.find(x => x.id === id); if (!h || !hoCanPdf(hoProject)) return;
+  showToast('PDF მზადდება...');
+  try { const pdf = await hoMakePdf(h, await loadReportFonts()); pdf.save(`${hoFileName(h)}.pdf`); }
+  catch (e) { console.error('handover pdf failed:', e); showToast('PDF-ის შექმნა ვერ მოხერხდა' + (/fonts|NotoSans/.test(String(e && e.message)) ? ' (ფონტის ფაილები ვერ ჩაიტვირთა)' : '')); }
+};
+let hoZipBusy = false;
+window.hoDownloadZip = async () => {
+  if (hoZipBusy || !hoCanPdf(hoProject)) return;
+  const rows = hoFiltered(); if (!rows.length) return;
+  if (rows.length > 40 && !confirm(`${rows.length} საკითხის PDF მზადდება, ეს რამდენიმე წუთი გაგრძელდება. გავაგრძელო?`)) return;
+  hoZipBusy = true; const btn = document.getElementById('btnHoZip'), label = btn.textContent; btn.disabled = true;
+  try {
+    const fonts = await loadReportFonts(), zip = new JSZip(); let n = 0;
+    for (const h of rows) {
+      btn.textContent = `PDF ${++n} / ${rows.length}…`;
+      const pdf = await hoMakePdf(h, fonts);
+      zip.file(`${hoFileName(h)}.pdf`, pdf.output('arraybuffer'));
+    }
+    btn.textContent = 'ZIP მზადდება…';
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });   // (PDF files are packed already)
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `${String((hoProject && hoProject.code) || 'project').replace(/[^\w-]+/g, '_')}_chabareba_${day}.zip`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    showToast(`ჩამოიწერა ${rows.length} PDF`);
+  } catch (e) { console.error('handover zip failed:', e); showToast('ZIP-ის შექმნა ვერ მოხერხდა' + (/fonts|NotoSans|fetch|Failed/i.test(String(e && e.message)) ? ' (ფონტის ფაილები ვერ ჩაიტვირთა: გახსენი საიტი ინტერნეტ-მისამართიდან და არა ფაილად კომპიუტერიდან)' : ' — ' + String((e && e.message) || e).slice(0, 80))); }
+  finally { hoZipBusy = false; btn.disabled = false; btn.textContent = label; }
+};
 
 // ══ NOTIFICATIONS (the bell): the handover card tells people about a new issue and about a change of its status ══
 // A notification is one small document in the INBOX of its reader: users/{uid}/notifications/{id} { text, pid, kind, read, createdAt, byUid }. It is written by the person who does the action (the page, not a server),
